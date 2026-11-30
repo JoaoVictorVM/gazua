@@ -49,7 +49,9 @@ def legitimate_mold_id(index: int) -> str:
 class AgentOptions(_Strict):
     """What the user chose for one agent run. Limits go to the engine unchanged.
 
-    ``repetitions`` is for programmatic consumers; the command line has no flag for it.
+    ``repetitions`` and ``receiver_transport`` are for programmatic consumers; the command line
+    has no flag for them. ``receiver_transport`` says the target sends its outbound requests
+    through ``gazua.send_to_receiver``, so attacks judged by a receiver hit can be evaluated.
     """
 
     mold: NonEmptyText | None = None
@@ -58,6 +60,7 @@ class AgentOptions(_Strict):
     overrides: LimitOverrides = Field(default_factory=LimitOverrides)
     config_path: NonEmptyText = "gazua.yaml"
     repetitions: Annotated[int, Field(ge=1, le=100)] | None = None
+    receiver_transport: bool = False
 
     @property
     def effective_repetitions(self) -> int:

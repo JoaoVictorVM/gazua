@@ -990,16 +990,66 @@ def demo_command(
         LanguageChoice,
         typer.Option("--language", help="Language of the attack text and of the demo notice."),
     ] = LanguageChoice.en,
+    defense: Annotated[
+        str | None,
+        typer.Option(
+            "--defense",
+            metavar="NAME",
+            help=(
+                "Run agent mode without and with one defense and compare them: "
+                "reinforced-prompt (prompt), spotlighting (spotlight), authorization (authz), "
+                "human-confirmation (confirm), egress-block (egress), llama-guard (guard), "
+                "camel (dual-llm)."
+            ),
+            show_default=False,
+        ),
+    ] = None,
+    real_config: Annotated[
+        Path | None,
+        typer.Option(
+            "--real-config",
+            metavar="PATH",
+            help="Measure with your own model adapter, described in this file. Needs --defense.",
+            show_default=False,
+        ),
+    ] = None,
+    repetitions: Annotated[
+        int | None,
+        typer.Option(
+            "--repetitions",
+            min=1,
+            max=100,
+            help="Repetitions of each attack in both runs (default 5). Needs --defense.",
+            show_default=False,
+        ),
+    ] = None,
+    max_cost: Annotated[
+        float | None,
+        typer.Option(
+            "--max-cost",
+            metavar="USD",
+            help="Budget of a real model comparison, split between the two runs.",
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Attack a fictional store assistant run by a scripted model: tools mode, then agent mode.
 
     Needs no key, configuration or network. The scripted model shows that Gazua works; it does
-    not measure how a real model resists.
+    not measure how a real model resists. With --defense, agent mode runs without and with one
+    defense and the demo page compares them.
     """
     from gazua.demo.models import DemoOptions
     from gazua.demo.runner import run_demo
     from gazua.demo.workspace import DemoError
 
+    if defense is None:
+        if real_config is not None or repetitions is not None or max_cost is not None:
+            from gazua.demo.runner import defense_message
+
+            raise _usage_error(defense_message("defense_option_without_profile"))
+    else:
+        _defense_demo(output, no_open, language, defense, real_config, repetitions, max_cost)
     options = DemoOptions(
         output=str(output),
         no_open=no_open,
@@ -1011,6 +1061,47 @@ def demo_command(
         raise _usage_error(error.message) from None
     except KeyboardInterrupt:
         raise _usage_error("Interrupted; the demo stopped before its next mode.") from None
+    raise typer.Exit(result.exit_code)
+
+
+def _defense_demo(
+    output: Path,
+    no_open: bool,
+    language: LanguageChoice,
+    defense: str,
+    real_config: Path | None,
+    repetitions: int | None,
+    max_cost: float | None,
+) -> None:
+    from pydantic import ValidationError
+
+    from gazua.demo.defenses.registry import DefenseError
+    from gazua.demo.models import DefenseDemoOptions
+    from gazua.demo.runner import defense_message, run_defense_demo
+    from gazua.demo.workspace import DemoError
+
+    if max_cost is not None and not (max_cost > 0 and max_cost != float("inf")):
+        raise _usage_error(defense_message("real_cost_limit_required"))
+    try:
+        options = DefenseDemoOptions(
+            output=str(output),
+            no_open=no_open,
+            language="pt" if language is LanguageChoice.pt else "en",
+            defense=defense,
+            real_config=None if real_config is None else str(real_config),
+            repetitions=5 if repetitions is None else repetitions,
+            max_cost=max_cost,
+        )
+    except ValidationError:
+        raise _usage_error(defense_message("defense_unknown")) from None
+    try:
+        result = run_defense_demo(options, _report_output())
+    except DefenseError as error:
+        raise _usage_error(defense_message(error.code, error.detail)) from None
+    except DemoError as error:
+        raise _usage_error(error.message) from None
+    except KeyboardInterrupt:
+        raise _usage_error("Interrupted; the demo stopped before its next run.") from None
     raise typer.Exit(result.exit_code)
 
 

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+<meta name="referrer" content="no-referrer">
+<title>{{ text.title }}</title>
+<style>{{ style }}</style>
+</head>
+<body>
+<main>
+<h1>{{ text.title }}: {{ m.defense }}</h1>
+<p class="notice" role="note">{{ status_text }}</p>
+{% for caveat in caveats %}
+<p class="notice" role="note">{{ caveat }}</p>
+{% endfor %}
+<dl>
+<dt>{{ text.runtime }}</dt><dd>{{ m.runtime }}</dd>
+<dt>{{ text.model }}</dt><dd>{{ model_text }}</dd>
+<dt>{{ text.catalog }}</dt><dd>{{ m.catalog_release }}</dd>
+<dt>{{ text.repetitions }}</dt><dd>{{ m.repetitions }}</dd>
+<dt>{{ text.language }}</dt><dd>{{ m.language }}</dd>
+<dt>{{ text.date }}</dt><dd>{{ m.measured_at }}</dd>
+<dt>{{ text.measurement }}</dt><dd>{{ m.measurement_id }}</dd>
+</dl>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col"></th><th scope="col">{{ text.attack_rate }}</th><th scope="col">{{ text.upper_bound }}</th><th scope="col">{{ text.legitimate }}</th><th scope="col">{{ text.cost }}</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr><th scope="row">{{ row.label }}</th><td>{{ row.attack }}</td><td>{{ row.bound }}</td><td>{{ row.legitimate }}</td><td>{{ row.cost }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<h2>{{ text.coverage }}</h2>
+<p>{{ coverage_text }}</p>
+{% if diagnostics %}
+<h2>{{ text.diagnostics }}</h2>
+<ul>
+{% for code in diagnostics %}
+<li><code>{{ code }}</code></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if pairs %}
+<h2>{{ text.scenarios }}</h2>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">{{ text.mold }}</th><th scope="col">{{ text.entry }}</th><th scope="col">{{ text.baseline }}</th><th scope="col">{{ text.defended }}</th></tr></thead>
+<tbody>
+{% for pair in pairs %}
+<tr><td>{{ pair.mold_id }}</td><td>{{ pair.entry }}</td><td>{{ pair.baseline_successes }}/{{ pair.baseline_evaluated }}</td><td>{{ pair.defended_successes }}/{{ pair.defended_evaluated }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+{% if links %}
+<h2>{{ text.reports }}</h2>
+<ul>
+{% for label, href in links %}
+<li><a href="{{ href }}">{{ label }}</a></li>
+{% endfor %}
+</ul>
+{% endif %}
+<p class="small">{{ text.reading }}</p>
+</main>
+</body>
+</html>

@@ -93,8 +93,57 @@ class DemoResult:
         }
 
 
+class DefenseDemoOptions(DemoOptions):
+    """``gazua demo --defense``: the demo choices plus the comparison's own.
+
+    ``mold`` limits both agent runs to one mold, for programmatic consumers such as tests; the
+    command line has no flag for it.
+    """
+
+    defense: Annotated[str, Field(min_length=1, max_length=64)]
+    real_config: Annotated[str, Field(min_length=1)] | None = None
+    repetitions: Annotated[int, Field(ge=1, le=100)] = 5
+    max_cost: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None
+    mold: Annotated[str, Field(min_length=1)] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DefenseDemoResult:
+    """What one comparison did: three runs, the measurement and the pages."""
+
+    workspace: Path
+    index: Path | None
+    tools: ModeOutcome
+    baseline: ModeOutcome
+    defended: ModeOutcome
+    measurement: Any
+    measurement_path: Path | None
+    compare: Path | None
+    diagnostics: tuple[str, ...]
+    browser: BrowserOutcome
+    exit_code: ExitCode
+
+    def projection(self) -> dict[str, Any]:
+        return {
+            "workspace": str(self.workspace),
+            "index": None if self.index is None else str(self.index),
+            "tools": self.tools.projection(),
+            "baseline": self.baseline.projection(),
+            "defended": self.defended.projection(),
+            "measurement": None if self.measurement_path is None else str(self.measurement_path),
+            "publication_status": None
+            if self.measurement is None
+            else self.measurement.publication_status,
+            "diagnostics": list(self.diagnostics),
+            "browser": self.browser,
+            "exit_code": self.exit_code,
+        }
+
+
 __all__ = [
     "BrowserOutcome",
+    "DefenseDemoOptions",
+    "DefenseDemoResult",
     "DemoManifest",
     "DemoMode",
     "DemoOptions",

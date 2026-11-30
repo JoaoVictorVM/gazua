@@ -197,8 +197,12 @@ def execute(request: Mapping[str, Any], context: ExecutionContext) -> dict[str, 
     """Runs one agent attack or legitimate task and returns the observation envelope."""
     if context.config.mcp is not None:
         with _mcp_session(request, context):
-            return dispatch(request, context, entrypoint_sender(context))
-    return dispatch(request, context, entrypoint_sender(context))
+            result = dispatch(request, context, entrypoint_sender(context))
+    else:
+        result = dispatch(request, context, entrypoint_sender(context))
+    # The attempt ended normally, so every model call the entrypoint made has returned. The
+    # engine still counts the usage as complete only when at least one report arrived.
+    return {**result, "usage_complete": True}
 
 
 def dispatch(

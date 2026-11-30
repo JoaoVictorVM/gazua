@@ -32,7 +32,14 @@
 {% endif %}
 </section>
 {% endfor %}
-<p class="small">{{ text.reproduce }}</p>
+{% if comparison %}<section aria-labelledby="comparison">
+<h2 id="comparison">{{ comparison.heading }}</h2>
+<p>{{ comparison.status }}</p>
+{% if comparison.href %}<ul>
+<li><a href="{{ comparison.href }}">{{ comparison.label }}</a></li>
+</ul>
+{% endif %}</section>
+{% endif %}<p class="small">{{ text.reproduce }}</p>
 <p class="small">{{ text.clean }}</p>
 </main>
 </body>
