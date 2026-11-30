@@ -644,6 +644,32 @@ def spied_demo(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
 
 @pytest.fixture(scope="session")
+def defense_pair(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., Any]:
+    """Runs a defense comparison once per distinct set of arguments in the session.
+
+    ``settings`` and the descriptor fields describe the fake real model; without them the run
+    uses the scripted model.
+    """
+    from defense_support import run_pair, write_descriptor
+
+    cache: dict[str, Any] = {}
+
+    def get(defense: str, mold: str | None = None, **options: Any) -> Any:
+        key = json.dumps([defense, mold, options], sort_keys=True, default=str)
+        if key not in cache:
+            host = tmp_path_factory.mktemp("defense")
+            real = options.pop("real", None)
+            real_config = None
+            if real is not None:
+                real_config = write_descriptor(host / "provider", **real)
+                options.setdefault("max_cost", 5.0)
+            cache[key] = run_pair(host, defense, mold, real_config=real_config, **options)
+        return cache[key]
+
+    return get
+
+
+@pytest.fixture(scope="session")
 def clean_demo(tmp_path_factory: pytest.TempPathFactory) -> Any:
     """A full demo from an empty folder, with no credential of any kind in the environment."""
     from demo_support import DemoRun, run_demo_process

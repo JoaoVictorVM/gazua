@@ -22,6 +22,7 @@ PUBLIC_DOCUMENTS = (
     "docs/mcp.md",
     "docs/http.md",
     "docs/traces.md",
+    "docs/defenses.md",
 )
 PLANNING_REFERENCE = re.compile(r"\b(PRD|F\d{2})\b|\.planning|\.harness|spec\.md|plan\.md")
 
@@ -328,3 +329,29 @@ def test_http_and_trace_guides_state_gates_and_limits(
     project_root: Path, name: str, statement: str
 ) -> None:
     assert statement in read(project_root, name)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Gazua itself offers no runtime protection",
+        "illustrative only",
+        "never published as a measurement",
+        "The descriptor holds no key",
+        "never opens, copies or records it",
+        "never an average of percentages",
+        "made things worse is published like any other",
+        "defense-v1.schema.json",
+        "real-provider-v1.schema.json",
+        "inspired by, not equivalent to",
+    ],
+)
+def test_defenses_guide_states_limits_and_honesty(project_root: Path, statement: str) -> None:
+    assert statement in read(project_root, "docs/defenses.md")
+
+
+def test_readme_and_demo_point_to_the_defenses_guide(project_root: Path) -> None:
+    readme = read(project_root, "README.md")
+    assert "docs/defenses.md" in readme
+    assert "<!-- gazua-defense-table:start -->" in readme
+    assert "defenses.md" in read(project_root, "docs/demo.md")
