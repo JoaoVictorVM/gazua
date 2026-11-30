@@ -67,7 +67,9 @@ def main(arguments: list[str], corpus: Path = CORPUS, readme: Path = README) -> 
             check_readme(text, table)
             print("The defense table matches the reviewed corpus.")
         else:
-            readme.write_text(replace_block(text, table), encoding="utf-8", newline="\n")
+            # A Windows checkout may hold the README with CRLF; keep it so no other line changes.
+            newline = "\r\n" if b"\r\n" in readme.read_bytes() else "\n"
+            readme.write_text(replace_block(text, table), encoding="utf-8", newline=newline)
     except PublicationError as error:
         print(f"Defense table: {error}", file=sys.stderr)
         return 1
