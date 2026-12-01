@@ -25,6 +25,8 @@ A gated finding in tools mode does not stop the demo: findings are what it is fo
 | `--no-open` | off | Does not open the page; use it in CI and containers |
 | `--language en\|pt` | `en` | Language of the attack text and of the notice |
 
+With `--defense NAME`, agent mode runs twice, without and with one defense, on the v0.4 catalog, and the page adds a comparison; `--repetitions`, `--real-config` and `--max-cost` belong to that comparison and need `--defense`. See [the defenses guide](defenses.md).
+
 The demo takes about a minute and starts about a hundred short worker processes. It never reads `gazua.yaml` or any other file of the folder you run it from.
 
 ## The store

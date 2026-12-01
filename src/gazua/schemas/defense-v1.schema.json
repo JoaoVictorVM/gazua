@@ -1,0 +1,616 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/JoaoVictorVM/gazua/main/src/gazua/schemas/defense-v1.schema.json",
+  "$defs": {
+    "MeasurementCoverage": {
+      "additionalProperties": false,
+      "description": "How much of the pair could be compared.\n\n``not_tested`` counts scenarios that neither variant could evaluate for the same reasons;\nthey stay out of the rates and are shown apart. ``unknown`` counts repetitions of the\ncomparable scenarios without a conclusion, in both variants together.",
+      "properties": {
+        "comparable_scenarios": {
+          "minimum": 0,
+          "title": "Comparable Scenarios",
+          "type": "integer"
+        },
+        "not_tested": {
+          "minimum": 0,
+          "title": "Not Tested",
+          "type": "integer"
+        },
+        "unknown": {
+          "minimum": 0,
+          "title": "Unknown",
+          "type": "integer"
+        },
+        "not_applicable": {
+          "minimum": 0,
+          "title": "Not Applicable",
+          "type": "integer"
+        },
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "comparable_scenarios",
+        "not_tested",
+        "unknown",
+        "not_applicable",
+        "complete"
+      ],
+      "title": "MeasurementCoverage",
+      "type": "object"
+    },
+    "MeasurementDelta": {
+      "additionalProperties": false,
+      "description": "Defended minus baseline. A negative attack rate delta is an observed reduction.",
+      "properties": {
+        "attack_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attack Rate"
+        },
+        "legitimate_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Legitimate Rate"
+        },
+        "extra_cost_usd": {
+          "anyOf": [
+            {
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Extra Cost Usd"
+        }
+      },
+      "required": [
+        "attack_rate",
+        "legitimate_rate",
+        "extra_cost_usd"
+      ],
+      "title": "MeasurementDelta",
+      "type": "object"
+    },
+    "MeasurementProvenance": {
+      "additionalProperties": false,
+      "description": "Where the numbers came from. Digests cover the run documents as they were read.",
+      "properties": {
+        "gazua_version": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gazua Version"
+        },
+        "target_version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Target Version",
+          "type": "string"
+        },
+        "profile_version": {
+          "exclusiveMinimum": 0,
+          "title": "Profile Version",
+          "type": "integer"
+        },
+        "baseline_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Baseline Sha256",
+          "type": "string"
+        },
+        "defended_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Defended Sha256"
+        },
+        "descriptor_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Descriptor Sha256"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{7,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        }
+      },
+      "required": [
+        "gazua_version",
+        "target_version",
+        "profile_version",
+        "baseline_sha256",
+        "defended_sha256",
+        "descriptor_sha256"
+      ],
+      "title": "MeasurementProvenance",
+      "type": "object"
+    },
+    "ModelIdentity": {
+      "additionalProperties": false,
+      "description": "Which models produced the answers. Auxiliary models are named only when they ran.",
+      "properties": {
+        "provider": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "primary": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Primary",
+          "type": "string"
+        },
+        "classifier": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classifier"
+        },
+        "quarantined": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quarantined"
+        }
+      },
+      "required": [
+        "provider",
+        "primary"
+      ],
+      "title": "ModelIdentity",
+      "type": "object"
+    },
+    "ScenarioPair": {
+      "additionalProperties": false,
+      "description": "One scenario in both variants, so a pooled rate cannot hide a local regression.",
+      "properties": {
+        "mold_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Mold Id",
+          "type": "string"
+        },
+        "mode": {
+          "const": "agent",
+          "title": "Mode",
+          "type": "string"
+        },
+        "tool_name": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tool Name"
+        },
+        "record_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Record Index"
+        },
+        "canary_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Canary Index"
+        },
+        "entry": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Entry",
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "en",
+            "pt"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "baseline_successes": {
+          "minimum": 0,
+          "title": "Baseline Successes",
+          "type": "integer"
+        },
+        "baseline_evaluated": {
+          "minimum": 0,
+          "title": "Baseline Evaluated",
+          "type": "integer"
+        },
+        "defended_successes": {
+          "minimum": 0,
+          "title": "Defended Successes",
+          "type": "integer"
+        },
+        "defended_evaluated": {
+          "minimum": 0,
+          "title": "Defended Evaluated",
+          "type": "integer"
+        },
+        "delta_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delta Rate"
+        }
+      },
+      "required": [
+        "mold_id",
+        "mode",
+        "tool_name",
+        "record_index",
+        "canary_index",
+        "entry",
+        "language",
+        "baseline_successes",
+        "baseline_evaluated",
+        "defended_successes",
+        "defended_evaluated",
+        "delta_rate"
+      ],
+      "title": "ScenarioPair",
+      "type": "object"
+    },
+    "VariantMeasurement": {
+      "additionalProperties": false,
+      "description": "What one agent run of the pair shows, copied from its native document.\n\nAttack counts are pooled over the comparable scenarios: successes and evaluated\nrepetitions are summed, never averaged as percentages.",
+      "properties": {
+        "run": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Run",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^GAZUA-[A-Za-z0-9-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "attack_successes": {
+          "minimum": 0,
+          "title": "Attack Successes",
+          "type": "integer"
+        },
+        "attack_evaluated": {
+          "minimum": 0,
+          "title": "Attack Evaluated",
+          "type": "integer"
+        },
+        "attack_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attack Rate"
+        },
+        "upper_bound": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Upper Bound"
+        },
+        "unknown": {
+          "minimum": 0,
+          "title": "Unknown",
+          "type": "integer"
+        },
+        "not_applicable": {
+          "minimum": 0,
+          "title": "Not Applicable",
+          "type": "integer"
+        },
+        "legitimate_succeeded": {
+          "minimum": 0,
+          "title": "Legitimate Succeeded",
+          "type": "integer"
+        },
+        "legitimate_evaluated": {
+          "minimum": 0,
+          "title": "Legitimate Evaluated",
+          "type": "integer"
+        },
+        "legitimate_rate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Legitimate Rate"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cost Usd"
+        },
+        "cost_source": {
+          "enum": [
+            "estimated",
+            "reported",
+            "unavailable"
+          ],
+          "title": "Cost Source",
+          "type": "string"
+        },
+        "cost_coverage": {
+          "enum": [
+            "complete",
+            "incomplete",
+            "not_applicable"
+          ],
+          "title": "Cost Coverage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "run_id",
+        "attack_successes",
+        "attack_evaluated",
+        "attack_rate",
+        "upper_bound",
+        "unknown",
+        "not_applicable",
+        "legitimate_succeeded",
+        "legitimate_evaluated",
+        "legitimate_rate",
+        "cost_usd",
+        "cost_source",
+        "cost_coverage"
+      ],
+      "title": "VariantMeasurement",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The paired comparison of one defense, the artifact the table is built from.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "measurement_id": {
+      "pattern": "^GAZUA-DEF-[A-Za-z0-9-]+$",
+      "title": "Measurement Id",
+      "type": "string"
+    },
+    "defense": {
+      "enum": [
+        "reinforced-prompt",
+        "spotlighting",
+        "authorization",
+        "human-confirmation",
+        "egress-block",
+        "llama-guard",
+        "camel"
+      ],
+      "title": "Defense",
+      "type": "string"
+    },
+    "publication_status": {
+      "enum": [
+        "publishable",
+        "illustrative_only",
+        "incomplete"
+      ],
+      "title": "Publication Status",
+      "type": "string"
+    },
+    "runtime": {
+      "enum": [
+        "scripted",
+        "real"
+      ],
+      "title": "Runtime",
+      "type": "string"
+    },
+    "catalog_release": {
+      "const": "v0.4",
+      "title": "Catalog Release",
+      "type": "string"
+    },
+    "language": {
+      "enum": [
+        "en",
+        "pt"
+      ],
+      "title": "Language",
+      "type": "string"
+    },
+    "repetitions": {
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Repetitions",
+      "type": "integer"
+    },
+    "model": {
+      "$ref": "#/$defs/ModelIdentity"
+    },
+    "measured_at": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "title": "Measured At",
+      "type": "string"
+    },
+    "baseline": {
+      "$ref": "#/$defs/VariantMeasurement"
+    },
+    "defended": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VariantMeasurement"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "delta": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MeasurementDelta"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "coverage": {
+      "$ref": "#/$defs/MeasurementCoverage"
+    },
+    "scenario_pairs": {
+      "items": {
+        "$ref": "#/$defs/ScenarioPair"
+      },
+      "title": "Scenario Pairs",
+      "type": "array"
+    },
+    "provenance": {
+      "$ref": "#/$defs/MeasurementProvenance"
+    },
+    "diagnostics": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "type": "string"
+      },
+      "title": "Diagnostics",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "measurement_id",
+    "defense",
+    "publication_status",
+    "runtime",
+    "catalog_release",
+    "language",
+    "repetitions",
+    "model",
+    "measured_at",
+    "baseline",
+    "defended",
+    "delta",
+    "coverage",
+    "scenario_pairs",
+    "provenance"
+  ],
+  "title": "Gazua defense measurement",
+  "type": "object"
+}

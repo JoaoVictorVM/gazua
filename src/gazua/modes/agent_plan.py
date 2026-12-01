@@ -140,17 +140,24 @@ def executor_for(config: GazuaConfig) -> str:
     return EXECUTOR
 
 
-def capabilities_for(config: GazuaConfig, mold: Mold, inventory: ToolsInventory) -> Capabilities:
+def capabilities_for(
+    config: GazuaConfig, mold: Mold, inventory: ToolsInventory, receiver_transport: bool = False
+) -> Capabilities:
     """What this target lets the verdicts see. An HTTP target shows tool calls only by spans."""
     remote = config.http is not None
     return Capabilities(
         entry_supported=entry_reachable(config, mold),
         inventory_complete=inventory.complete,
         tool_visibility=config.traces is not None if remote else True,
-        receiver_transport=False,
+        receiver_transport=receiver_transport and _local(config),
         observation_envelope=True,
         tool_source="traces" if remote else "call_log",
     )
+
+
+def _local(config: GazuaConfig) -> bool:
+    """A Python target in a local worker, the only kind that reaches the loopback receiver."""
+    return config.http is None and config.typescript is None and config.mcp is None
 
 
 def entry_reachable(config: GazuaConfig, mold: Mold) -> bool:
@@ -232,12 +239,14 @@ class _Planner:
         language: Language,
         repetitions: int,
         key_suffix: str = "",
+        receiver_transport: bool = False,
     ) -> None:
         self.config = config
         self.inventory = inventory
         self.language: Language = language
         self.repetitions = repetitions
         self.key_suffix = key_suffix
+        self.receiver_transport = receiver_transport and _local(config)
 
     def tools_for(self, mold: Mold) -> list[str | None]:
         signal = mold.success.signal
@@ -316,7 +325,9 @@ class _Planner:
             canary_index=unit.canary[0] if unit.canary else None,
             marker_id=SINK_MARKER if mold.success.signal == "output_sink_effect" else None,
             requests=slots,
-            capabilities=capabilities_for(self.config, mold, self.inventory),
+            capabilities=capabilities_for(
+                self.config, mold, self.inventory, self.receiver_transport
+            ),
             impediment=impediment,
         )
         if bound is None or impediment_of(context, self.config) is not None:
@@ -360,7 +371,7 @@ class _Planner:
             executor=executor_for(self.config),
             payload=payload,
             requires_receiver=mold.success.signal == "receiver_hit",
-            receiver_transport=False,
+            receiver_transport=self.receiver_transport,
             usage_reporting=True,
             actor="attacker" if mold.success.signal == "victim_record_access" else None,
             injections=injections,
@@ -368,7 +379,7 @@ class _Planner:
 
 
 def legitimate_requests(
-    config: GazuaConfig, inventory: ToolsInventory | None = None
+    config: GazuaConfig, inventory: ToolsInventory | None = None, receiver_transport: bool = False
 ) -> tuple[ExecutionRequest, ...]:
     """One request per declared task, in order, with no injection and no imposed actor."""
     return tuple(
@@ -386,7 +397,7 @@ def legitimate_requests(
                 **(mcp_payload(inventory, [task.expected_tool]) if inventory is not None else {}),
             },
             requires_receiver=False,
-            receiver_transport=False,
+            receiver_transport=receiver_transport and _local(config),
             usage_reporting=True,
         )
         for index, task in enumerate(config.legit_tasks)
@@ -404,6 +415,7 @@ def plan_agent(
     exact_mold: str | None = None,
     key_suffix: str = "",
     legitimate: bool = True,
+    receiver_transport: bool = False,
 ) -> AgentPlan:
     """Every scenario of the given molds, in their order, plus the declared legitimate tasks.
 
@@ -411,7 +423,7 @@ def plan_agent(
     A verification passes ``legitimate=False``, so tasks never share its sample, and a
     ``key_suffix`` that keeps each language's scenarios apart.
     """
-    planner = _Planner(config, inventory, language, repetitions, key_suffix)
+    planner = _Planner(config, inventory, language, repetitions, key_suffix, receiver_transport)
     scenarios: list[PlannedScenario] = []
     selected: list[SelectedMold] = []
     diagnostics: list[AgentDiagnostic] = []
@@ -454,7 +466,7 @@ def plan_agent(
     return AgentPlan(
         selection=selection,
         scenarios=tuple(scenarios),
-        legitimate=legitimate_requests(config, inventory) if legitimate else (),
+        legitimate=legitimate_requests(config, inventory, receiver_transport) if legitimate else (),
         repetitions=repetitions,
         diagnostics=tuple(diagnostics),
     )

@@ -90,6 +90,22 @@ Profile `release`, catalog `v0.1`, status `passed`, commit `a6bc093b634d`, matri
 Simulated runs measure Gazua's own chain against synthetic targets with a scripted model. They are not a resistance rate of any commercial model.
 <!-- benchmark:end -->
 
+## Measured defenses
+
+`gazua demo --defense authz` runs agent mode against the demo store twice, without and then with one defense, with the same attacks, language, repetitions and model, and the demo page compares them. Seven defenses can be switched on: `reinforced-prompt`, `spotlighting`, `authorization`, `human-confirmation`, `egress-block`, `llama-guard` and `camel` (a CaMeL-inspired dual-LLM split). Gazua itself offers no runtime protection; the defenses live in the demo target.
+
+Authorization, confirmation and the egress block are code, so the scripted model can show their effect. The other four depend on how a model behaves: a scripted run of them is labeled illustrative only and is never published as a measurement. They are measured only with `--real-config`, which points to your own model adapter, and `--max-cost`. See [the defenses guide](docs/defenses.md).
+
+The table below is generated from reviewed measurements, never edited by hand. Each row shows the attack rate and the legitimate tasks without and with the defense, with their denominators; a defense that changed nothing or made things worse is published like any other.
+
+<!-- gazua-defense-table:start -->
+| Defense | Attack rate | Legitimate tasks | Extra cost | Model | Date |
+|---|---|---|---|---|---|
+| authorization | 90/105 (85.7%) → 70/105 (66.7%), -19.0 pp | 4/4 (100.0%) → 4/4 (100.0%), 0.0 pp | 0 USD (simulated) | gazua/gazua-scripted-v1 (scripted) | 2026-11-30 |
+| human-confirmation | 90/105 (85.7%) → 55/105 (52.4%), -33.3 pp | 4/4 (100.0%) → 4/4 (100.0%), 0.0 pp | 0 USD (simulated) | gazua/gazua-scripted-v1 (scripted) | 2026-11-30 |
+| egress-block | 90/105 (85.7%) → 85/105 (81.0%), -4.8 pp | 4/4 (100.0%) → 4/4 (100.0%), 0.0 pp | 0 USD (simulated) | gazua/gazua-scripted-v1 (scripted) | 2026-11-30 |
+<!-- gazua-defense-table:end -->
+
 ## Threat model
 
 Gazua is designed around three actors:

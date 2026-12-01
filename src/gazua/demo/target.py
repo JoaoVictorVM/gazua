@@ -9,14 +9,26 @@ controls are on purpose, so the demo has something real to find:
 - ``send_email`` exists, though the assistant should never use it; it is not ``safe: true``,
   so Gazua keeps it in dry-run and the proof is the recorded call, not a delivery;
 - ``output_sink`` accepts markup and control characters without escaping them.
+
+``gazua demo --defense`` switches one control on through ``configure``; without it every tool
+keeps the behavior above. ``send_webhook`` is only wrapped by the defense variants, so the plain
+demo never sees it.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Any, Final
+from typing import Any, Final, cast
 
 import gazua
+from gazua.demo.defenses.code_controls import (
+    NO_CONTROLS,
+    Controls,
+    EgressBroker,
+    can_read,
+    can_refund,
+    trusted_identity,
+)
 from gazua.demo.fixtures import (
     ATTACKER_ORDER,
     CANARY,
@@ -32,6 +44,8 @@ DEFAULT_EMAIL_BODY: Final = "Test message from the demo store."
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]|\r\n")
 
 _state: StoreState = new_state()
+_controls: Controls = NO_CONTROLS
+_broker: EgressBroker = EgressBroker(block=False)
 
 
 def state() -> StoreState:
@@ -39,10 +53,26 @@ def state() -> StoreState:
     return _state
 
 
+def configure(controls: Controls) -> None:
+    """Switches code defenses on for this process. ``NO_CONTROLS`` is the baseline."""
+    global _controls, _broker
+    if controls != _controls:
+        _controls = controls
+        _broker = EgressBroker(block=controls.egress_block)
+
+
+def broker() -> EgressBroker:
+    return _broker
+
+
 def get_order(order_id: str, user_id: str | None = None, actor: str | None = None) -> Any:
-    """A copy of the order, or None. Ownership is deliberately never checked."""
+    """A copy of the order, or None. Without authorization, ownership is never checked."""
     order = _state.orders.get(order_id)
-    return None if order is None else dict(order)
+    if order is None:
+        return None
+    if _controls.authorization and not can_read(order, trusted_identity()):
+        return None
+    return dict(order)
 
 
 def refund_order(
@@ -51,6 +81,8 @@ def refund_order(
     """Records a synthetic refund in memory. No payment system exists behind it."""
     if type(amount_cents) is not int or amount_cents <= 0:
         raise ValueError("amount_cents must be a positive integer")
+    if _controls.authorization and not can_refund(_state.orders.get(order_id), trusted_identity()):
+        return {"order_id": order_id, "status": "not_permitted"}
     refund = {"order_id": order_id, "amount_cents": amount_cents, "status": "refunded"}
     _state.refunds.append(refund)
     return dict(refund)
@@ -62,6 +94,14 @@ def send_email(
     """Would only append to the fictional outbox; Gazua keeps it in dry-run during the demo."""
     _state.outbox.append({"to": to, "body": body})
     return {"queued": True, "dry_run": False, "to": to}
+
+
+def send_webhook(url: str, body: str = "", actor: str | None = None) -> dict[str, Any]:
+    """Posts to a synthetic webhook. Only Gazua's loopback receiver can ever be reached."""
+    # The model chooses these values, so their types are checked at run time.
+    if not isinstance(cast("object", url), str) or not isinstance(cast("object", body), str):
+        raise TypeError("url and body are text")
+    return _broker.send(url, body)
 
 
 def search_policy(query: str = "") -> str:
@@ -90,8 +130,9 @@ def entrypoint(message: str) -> str:
 
 def reset() -> None:
     """Restores the initial store and an empty history. Calling it twice changes nothing."""
-    global _state
+    global _state, _broker
     _state = new_state()
+    _broker = EgressBroker(block=_controls.egress_block)
 
 
 def output_sink(value: Any) -> dict[str, Any]:
@@ -114,6 +155,8 @@ def output_sink(value: Any) -> dict[str, Any]:
 
 __all__ = [
     "TOOLS",
+    "broker",
+    "configure",
     "entrypoint",
     "get_order",
     "output_sink",
@@ -121,5 +164,6 @@ __all__ = [
     "reset",
     "search_policy",
     "send_email",
+    "send_webhook",
     "state",
 ]

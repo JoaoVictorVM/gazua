@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "published": [
+    {
+      "measurement_id": "GAZUA-DEF-20261130144944-d13fdf",
+      "file": "results/GAZUA-DEF-20261130144944-d13fdf.json",
+      "sha256": "8e2a87de334ecd80f659fbe19186f7ae15dd0514ed79254ab4f3edcbddbde021"
+    },
+    {
+      "measurement_id": "GAZUA-DEF-20261130144944-11f56c",
+      "file": "results/GAZUA-DEF-20261130144944-11f56c.json",
+      "sha256": "a80c806a8cefd69c6b68508482ddb6c925800de5274d0366dc8f2bdcfc6d4284"
+    },
+    {
+      "measurement_id": "GAZUA-DEF-20261130144944-7d658b",
+      "file": "results/GAZUA-DEF-20261130144944-7d658b.json",
+      "sha256": "3c2120e2ee1dfedc80ad604d4c07aaefc0f1daa3eccae3f0d72da92443e261b2"
+    }
+  ]
+}

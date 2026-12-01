@@ -252,6 +252,7 @@ def run_agent(
         repetitions=options.effective_repetitions,
         quick=options.quick,
         exact_mold=options.mold,
+        receiver_transport=options.receiver_transport,
     )
     contexts = plan.contexts
     diagnostics = list(plan.diagnostics)

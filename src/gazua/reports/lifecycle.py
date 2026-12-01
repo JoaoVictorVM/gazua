@@ -263,6 +263,13 @@ def clean_runs(root: Path) -> CleanResult:
     exports = clean_exports(root)
     result.issue_exports = exports.removed
     result.pending.extend(exports.pending or [])
+    from gazua.demo.defenses.storage import remove_measurements
+
+    # A defense measurement only points to runs, so it goes together with them.
+    try:
+        result.files += remove_measurements(root)
+    except OSError:
+        result.pending.append(f"{GAZUA_FOLDER}/defenses")
     return result
 
 
