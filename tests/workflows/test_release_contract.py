@@ -13,7 +13,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = {path.name: path for path in (ROOT / ".github" / "workflows").glob("*.yml")}
 FULL_SHA_REFERENCE = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
-JOBS_ALLOWED_OIDC = {"attest", "publish", "publish-npm"}
+JOBS_ALLOWED_OIDC = {"attest", "attest-image", "publish", "publish-npm"}
+SBOM_ACTION = "anchore/sbom-action@"
+ATTEST_ACTION = "actions/attest@"
+PROVENANCE_ACTION = "actions/attest-build-provenance@"
+ARTIFACT_OUTPUTS = {
+    "${{ needs.build.outputs.artifact-id }}",
+    "${{ needs.image.outputs.artifact-id }}",
+    "${{ needs.sbom.outputs.artifact-id }}",
+    "${{ needs.sbom-image.outputs.artifact-id }}",
+}
 UNCONDITIONAL_RUN = re.compile(r"\b(always|failure|cancelled)\(\)")
 
 
@@ -143,6 +152,7 @@ def test_release_requires_tag_version_and_gates(
         "gates",
         "build",
         "verify",
+        "sbom",
         "attest",
     }
     for job_name in required_jobs(jobs, "publish") | {"publish"}:
@@ -217,12 +227,10 @@ def test_release_reuses_validated_artifact_digests(
             for step in steps_of(job)
             if step.get("uses", "").startswith("actions/download-artifact@")
         ]
-        assert len(downloads) == 1
-        # The image job's artifact is the tested image, with its own digest file.
-        assert downloads[0]["with"]["artifact-ids"] in {
-            "${{ needs.build.outputs.artifact-id }}",
-            "${{ needs.image.outputs.artifact-id }}",
-        }
+        assert downloads
+        # Each artifact was built and checked earlier in this run: packages, SBOMs or image.
+        for download in downloads:
+            assert download["with"]["artifact-ids"] in ARTIFACT_OUTPUTS
         commands = " ".join(step.get("run", "") for step in steps_of(job))
         assert re.search(r"verify-inventory|verify-published|sha256sum --check --strict", commands)
 
@@ -358,7 +366,8 @@ def test_release_publishes_the_tested_npm_tarball_with_provenance(
     assert "check-npm-version" in validate
     assert checks.main(["check-npm-version", f"--manifest={ROOT / 'pyproject.toml'}"]) == 0
     assert jobs["verify"]["env"]["GAZUA_NPM_DIR"] == "release-artifacts/npm"
-    assert "release-artifacts/npm/*" in jobs["attest"]["steps"][-1]["with"]["subject-path"]
+    [provenance] = _steps_using(jobs["attest"], PROVENANCE_ACTION)
+    assert "release-artifacts/npm/*" in provenance["with"]["subject-path"]
 
     publish = jobs["publish-npm"]
     assert required_jobs(jobs, "publish-npm") == {
@@ -366,6 +375,7 @@ def test_release_publishes_the_tested_npm_tarball_with_provenance(
         "gates",
         "build",
         "verify",
+        "sbom",
         "attest",
     }
     assert publish["environment"]["name"] == "npm"
@@ -404,3 +414,121 @@ def test_release_publishes_the_tested_npm_tarball_with_provenance(
     assert published({"integrity": integrity}) == 1
     tarball.write_bytes(b"replaced")
     assert checks.main(["verify-inventory", f"--directory={inventory_folder}"]) == 1
+
+
+def _steps_using(job: dict[str, Any], prefix: str) -> list[dict[str, Any]]:
+    return [step for step in steps_of(job) if step.get("uses", "").startswith(prefix)]
+
+
+def test_every_distributed_subject_has_build_and_sbom_attestations() -> None:
+    workflow = load("release.yml")
+    jobs = workflow["jobs"]
+
+    scans = _steps_using(jobs["sbom"], SBOM_ACTION)
+    assert sorted(step["with"]["file"].rsplit("/", 1)[0] for step in scans) == [
+        "release-artifacts/dist",
+        "release-artifacts/dist",
+        "release-artifacts/npm",
+    ]
+    [image_scan] = _steps_using(jobs["image"], SBOM_ACTION)
+    assert image_scan["with"]["image"] == "${{ env.GAZUA_IMAGE }}"
+    for step in [*scans, image_scan]:
+        assert step["with"]["format"] == "spdx-json"
+        assert re.match(r"^v\d+\.\d+\.\d+$", step["with"]["syft-version"])
+        assert step["with"]["upload-artifact"] is False
+        assert step["with"]["upload-release-assets"] is False
+
+    [provenance] = _steps_using(jobs["attest"], PROVENANCE_ACTION)
+    assert provenance["with"]["subject-path"].split() == [
+        "release-artifacts/dist/*",
+        "release-artifacts/npm/*",
+    ]
+    attested = _steps_using(jobs["attest"], ATTEST_ACTION)
+    assert len(attested) == 3
+    for step in attested:
+        subject, sbom = step["with"]["subject-path"], step["with"]["sbom-path"]
+        # One subject per predicate, and the SBOM named after exactly that subject.
+        assert "*" not in subject
+        assert sbom == "release-sboms/" + subject.rsplit("/", 1)[1] + ".spdx.json"
+    folders = sorted(step["with"]["subject-path"].split("/")[1] for step in attested)
+    assert folders == ["dist", "dist", "npm"]
+
+    image = jobs["attest-image"]
+    [image_provenance] = _steps_using(image, PROVENANCE_ACTION)
+    [image_sbom] = _steps_using(image, ATTEST_ACTION)
+    for step in (image_provenance, image_sbom):
+        assert step["with"]["subject-name"] == "ghcr.io/joaovictorvm/gazua"
+        assert step["with"]["subject-digest"] == "${{ needs.publish-image.outputs.digest }}"
+        assert step["with"]["push-to-registry"] is True
+    assert image_sbom["with"]["sbom-path"].startswith("release-assets/")
+
+    normalize = " ".join(step.get("run", "") for step in steps_of(jobs["sbom"]))
+    assert "validate_sbom.py normalize" in normalize
+    assert "validate_sbom.py validate" in normalize
+    assert "--schema" in normalize
+    assert re.match(r"^[0-9a-f]{40}$", workflow["env"]["SPDX_SPEC_COMMIT"])
+    assert re.match(r"^[0-9a-f]{64}$", workflow["env"]["SPDX_SCHEMA_SHA256"])
+    verify = " ".join(step.get("run", "") for step in steps_of(jobs["verify-release"]))
+    for predicate in ("https://slsa.dev/provenance/v1", "https://spdx.dev/Document/v2.3"):
+        assert predicate in verify
+    assert "gh attestation verify" in verify
+    assert "oci://ghcr.io/joaovictorvm/gazua@$IMAGE_DIGEST" in verify
+    assert "verify-release-assets" in verify
+
+
+def test_sbom_generation_has_no_oidc_and_attestation_runs_no_repo_code() -> None:
+    jobs = load("release.yml")["jobs"]
+
+    for job_name in ("sbom", "image", "sbom-image"):
+        assert jobs[job_name].get("permissions", {}).get("id-token") is None, job_name
+    assert jobs["attest"]["permissions"] == {
+        "contents": "read",
+        "id-token": "write",
+        "attestations": "write",
+    }
+    # Attesting the image stores its attestation beside it in the registry.
+    assert jobs["attest-image"]["permissions"] == {
+        "contents": "read",
+        "id-token": "write",
+        "attestations": "write",
+        "packages": "write",
+    }
+    allowed = ("actions/download-artifact@", PROVENANCE_ACTION, ATTEST_ACTION)
+    for job_name in ("attest", "attest-image"):
+        steps = steps_of(jobs[job_name])
+        commands = " ".join(step.get("run", "") for step in steps)
+        assert ".github/scripts" not in commands, job_name
+        assert "uv " not in commands, job_name
+        for step in steps:
+            if "uses" in step:
+                assert step["uses"].startswith(allowed), (job_name, step["uses"])
+
+
+def test_publish_depends_on_validated_sboms_and_attestations() -> None:
+    jobs = load("release.yml")["jobs"]
+
+    for job_name in ("publish", "publish-npm", "image"):
+        assert {"sbom", "attest"} <= required_jobs(jobs, job_name), job_name
+    assert required_jobs(jobs, "attest-image") >= {"publish-image", "sbom-image"}
+    assert required_jobs(jobs, "release-assets") >= {
+        "attest",
+        "attest-image",
+        "sbom-image",
+        "verify-publication",
+        "verify-npm-publication",
+    }
+    assert "release-assets" in required_jobs(jobs, "verify-release")
+    for job_name, job in jobs.items():
+        assert not UNCONDITIONAL_RUN.search(str(job.get("if", ""))), job_name
+        if job.get("permissions", {}).get("contents") == "write":
+            assert job_name == "release-assets"
+        assert "continue-on-error" not in job, job_name
+        for step in steps_of(job):
+            assert "continue-on-error" not in step, (job_name, step.get("name"))
+
+    commands = " ".join(step.get("run", "") for step in steps_of(jobs["release-assets"]))
+    assert "sha256sum --check --strict" in commands
+    assert "gh release create" in commands
+    assert "--verify-tag" in commands
+    metadata = " ".join(step.get("run", "") for step in steps_of(jobs["sbom-image"]))
+    assert "write-release-metadata" in metadata

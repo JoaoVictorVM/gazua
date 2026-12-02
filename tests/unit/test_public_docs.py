@@ -23,6 +23,9 @@ PUBLIC_DOCUMENTS = (
     "docs/http.md",
     "docs/traces.md",
     "docs/defenses.md",
+    "docs/threat-model.md",
+    "docs/real-world-validation.md",
+    "validation/README.md",
 )
 PLANNING_REFERENCE = re.compile(r"\b(PRD|F\d{2})\b|\.planning|\.harness|spec\.md|plan\.md")
 

@@ -12,7 +12,20 @@ from pathlib import Path
 
 import pytest
 
-FORBIDDEN_PARTS = {".planning", ".harness", ".agents", ".codex", ".claude", ".venv", "tests"}
+FORBIDDEN_PARTS = {
+    ".planning",
+    ".harness",
+    ".agents",
+    ".codex",
+    ".claude",
+    ".venv",
+    "tests",
+    # Real-world validation stays in the checkout: private cases, public results and the harness.
+    "real-world-private",
+    "validation",
+    "benchmarks",
+    "security",
+}
 FORBIDDEN_NAMES = {"AGENTS.md", "CLAUDE.md", ".env"}
 FORBIDDEN_SUFFIXES = {".pem", ".key"}
 SENTINELS = (
@@ -29,6 +42,9 @@ SENTINELS = (
     "src/gazua/.env.local",
     "src/gazua/signing.pem",
     "src/gazua/signing.key",
+    ".gazua/real-world-private/case-0123abcd/case.json",
+    "validation/results/index.json",
+    "security/threat-tests.json",
 )
 SENTINEL_CONTENT = "sentinel-must-not-be-distributed"
 SCHEMA_PATH = "src/gazua/schemas/config-v1.schema.json"
