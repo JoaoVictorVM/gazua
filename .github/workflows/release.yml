@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # The official SPDX 2.3 JSON schema, at the commit of the v2.3 tag of spdx/spdx-spec.
+  SPDX_SPEC_COMMIT: aadf3b0b8dbbabdb4d880b0fc714255fea436ff7
+  SPDX_SCHEMA_SHA256: 239208b7ac287b3cf5d9a9af23f9d69863971102a5e1587a27a398b43490b89b
+
 jobs:
   validate-source:
     runs-on: ubuntu-24.04
@@ -122,8 +127,89 @@ jobs:
       - name: Install and run exactly the artifacts built for this release
         run: uv run --frozen pytest tests/packaging
 
-  attest:
+  sbom:
     needs: [build, verify]
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: release-artifacts
+      - name: Check the digests
+        run: >-
+          uv run --no-project .github/scripts/release_checks.py verify-inventory
+          --directory release-artifacts
+      - id: names
+        name: Name the subjects
+        run: |
+          echo "wheel=$(cd release-artifacts/dist && ls -- *.whl)" >> "$GITHUB_OUTPUT"
+          echo "sdist=$(cd release-artifacts/dist && ls -- *.tar.gz)" >> "$GITHUB_OUTPUT"
+          echo "npm=$(cd release-artifacts/npm && ls -- *.tgz)" >> "$GITHUB_OUTPUT"
+          mkdir raw-sboms
+      - name: Inventory the wheel
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          file: release-artifacts/dist/${{ steps.names.outputs.wheel }}
+          format: spdx-json
+          output-file: raw-sboms/${{ steps.names.outputs.wheel }}.spdx.json
+          syft-version: v1.57.1
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Inventory the sdist
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          file: release-artifacts/dist/${{ steps.names.outputs.sdist }}
+          format: spdx-json
+          output-file: raw-sboms/${{ steps.names.outputs.sdist }}.spdx.json
+          syft-version: v1.57.1
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Inventory the npm tarball
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          file: release-artifacts/npm/${{ steps.names.outputs.npm }}
+          format: spdx-json
+          output-file: raw-sboms/${{ steps.names.outputs.npm }}.spdx.json
+          syft-version: v1.57.1
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Fetch the SPDX 2.3 schema at a reviewed commit
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/spdx-schema.json" \
+            "https://raw.githubusercontent.com/spdx/spdx-spec/$SPDX_SPEC_COMMIT/schemas/spdx-schema.json"
+          echo "$SPDX_SCHEMA_SHA256  $RUNNER_TEMP/spdx-schema.json" | sha256sum --check --strict
+      - name: Normalize and validate one SBOM per subject
+        run: |
+          mkdir release-sboms
+          for subject in release-artifacts/dist/* release-artifacts/npm/*; do
+            name="$(basename "$subject")"
+            uv run --no-project .github/scripts/validate_sbom.py normalize \
+              --subject "$subject" --sbom "raw-sboms/$name.spdx.json" \
+              --output "release-sboms/$name.spdx.json"
+            uv run --no-project --with "jsonschema==4.26.0" .github/scripts/validate_sbom.py validate \
+              --subject "$subject" --sbom "release-sboms/$name.spdx.json" \
+              --schema "$RUNNER_TEMP/spdx-schema.json"
+          done
+          test "$(find release-sboms -name '*.spdx.json' | wc -l)" -eq 3
+          (cd release-sboms && sha256sum -- *.spdx.json > SHA256SUMS)
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sboms
+          path: release-sboms
+          if-no-files-found: error
+
+  attest:
+    needs: [build, verify, sbom]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -134,19 +220,45 @@ jobs:
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: release-artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sbom.outputs.artifact-id }}
+          path: release-sboms
       - name: Check the digests
-        working-directory: release-artifacts
         run: |
-          test "$(find dist -type f | wc -l)" -eq 2
-          sha256sum --check --strict SHA256SUMS
+          test "$(find release-artifacts/dist -type f | wc -l)" -eq 2
+          test "$(find release-sboms -name '*.spdx.json' | wc -l)" -eq 3
+          (cd release-artifacts && sha256sum --check --strict SHA256SUMS)
+          (cd release-sboms && sha256sum --check --strict SHA256SUMS)
+      - id: names
+        name: Name the subjects
+        run: |
+          echo "wheel=$(cd release-artifacts/dist && ls -- *.whl)" >> "$GITHUB_OUTPUT"
+          echo "sdist=$(cd release-artifacts/dist && ls -- *.tar.gz)" >> "$GITHUB_OUTPUT"
+          echo "npm=$(cd release-artifacts/npm && ls -- *.tgz)" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             release-artifacts/dist/*
             release-artifacts/npm/*
+      - name: Attest the wheel SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-artifacts/dist/${{ steps.names.outputs.wheel }}
+          sbom-path: release-sboms/${{ steps.names.outputs.wheel }}.spdx.json
+      - name: Attest the sdist SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-artifacts/dist/${{ steps.names.outputs.sdist }}
+          sbom-path: release-sboms/${{ steps.names.outputs.sdist }}.spdx.json
+      - name: Attest the npm tarball SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-artifacts/npm/${{ steps.names.outputs.npm }}
+          sbom-path: release-sboms/${{ steps.names.outputs.npm }}.spdx.json
 
   publish:
-    needs: [validate-source, gates, build, verify, attest]
+    needs: [validate-source, gates, build, verify, sbom, attest]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     environment:
@@ -172,7 +284,7 @@ jobs:
   # The first npm publication needs a person to confirm the package name and to configure the
   # trusted publisher on npmjs.com; the environment holds every publication for approval.
   publish-npm:
-    needs: [validate-source, gates, build, verify, attest]
+    needs: [validate-source, gates, build, verify, sbom, attest]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     environment:
@@ -266,15 +378,25 @@ jobs:
         run: echo "GAZUA_IMAGE=ghcr.io/joaovictorvm/gazua:${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Build the image and run the demo in it with networking disabled
         run: |
+          mkdir image
           docker build --pull --tag "$GAZUA_IMAGE" .
           uv sync --frozen
           uv run --frozen pytest tests/workflows/test_demo_image.py
+      - name: Inventory the tested image
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: ${{ env.GAZUA_IMAGE }}
+          format: spdx-json
+          output-file: image/raw-image.spdx.json
+          syft-version: v1.57.1
+          upload-artifact: false
+          upload-release-assets: false
       - name: Save the tested image with its digest
         run: |
-          mkdir image
           docker save --output image/gazua-image.tar "$GAZUA_IMAGE"
           echo "$GAZUA_IMAGE" > image/IMAGE
-          (cd image && sha256sum gazua-image.tar > SHA256SUMS)
+          docker image inspect --format '{{.Id}}' "$GAZUA_IMAGE" > image/IMAGE_ID
+          (cd image && sha256sum gazua-image.tar raw-image.spdx.json IMAGE_ID > SHA256SUMS)
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -288,6 +410,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -296,25 +420,200 @@ jobs:
       - name: Check the digest of the tested image
         working-directory: image
         run: sha256sum --check --strict SHA256SUMS
-      - name: Publish exactly the tested image and record its digest
+      - id: push
+        name: Publish exactly the tested image and record its digest
         working-directory: image
         env:
           REGISTRY_TOKEN: ${{ github.token }}
         run: |
           name="$(cat IMAGE)"
+          tested="$(cat IMAGE_ID)"
           case "$name" in ghcr.io/joaovictorvm/gazua:*) ;; *) exit 1 ;; esac
           docker load --input gazua-image.tar
+          test "$(docker image inspect --format '{{.Id}}' "$name")" = "$tested"
           export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
           mkdir -p "$DOCKER_CONFIG"
           auth="$(printf '%s:%s' "$GITHUB_ACTOR" "$REGISTRY_TOKEN" | base64 --wrap=0)"
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" > "$DOCKER_CONFIG/config.json"
           docker push "$name"
-          rm -rf "$DOCKER_CONFIG"
           digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$name")"
+          digest="${digest#*@}"
+          case "$digest" in sha256:*) ;; *) exit 1 ;; esac
+          # The registry must serve the tested image under the digest that will be attested.
+          docker image rm "$name"
+          docker pull "ghcr.io/joaovictorvm/gazua@$digest"
+          test "$(docker image inspect --format '{{.Id}}' "ghcr.io/joaovictorvm/gazua@$digest")" = "$tested"
+          rm -rf "$DOCKER_CONFIG"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
           {
             echo "Image: $name"
             echo "Digest: $digest"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  sbom-image:
+    needs: [build, sbom, image, publish-image]
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: release-artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sbom.outputs.artifact-id }}
+          path: release-sboms
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.image.outputs.artifact-id }}
+          path: image
+      - name: Check the digests
+        run: |
+          uv run --no-project .github/scripts/release_checks.py verify-inventory --directory release-artifacts
+          (cd release-sboms && sha256sum --check --strict SHA256SUMS)
+          (cd image && sha256sum --check --strict SHA256SUMS)
+      - name: Fetch the SPDX 2.3 schema at a reviewed commit
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/spdx-schema.json" \
+            "https://raw.githubusercontent.com/spdx/spdx-spec/$SPDX_SPEC_COMMIT/schemas/spdx-schema.json"
+          echo "$SPDX_SCHEMA_SHA256  $RUNNER_TEMP/spdx-schema.json" | sha256sum --check --strict
+      - name: Bind the image SBOM to the published digest and write the release metadata
+        env:
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.digest }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          sbom="release-sboms/gazua-image-$version.spdx.json"
+          uv run --no-project .github/scripts/validate_sbom.py normalize \
+            --image ghcr.io/joaovictorvm/gazua --version "$version" --digest "$IMAGE_DIGEST" \
+            --sbom image/raw-image.spdx.json --output "$sbom"
+          uv run --no-project --with "jsonschema==4.26.0" .github/scripts/validate_sbom.py validate \
+            --image ghcr.io/joaovictorvm/gazua --version "$version" --digest "$IMAGE_DIGEST" \
+            --sbom "$sbom" --schema "$RUNNER_TEMP/spdx-schema.json"
+          uv run --no-project .github/scripts/release_checks.py write-release-metadata \
+            --directory release-artifacts --sboms release-sboms --output release-assets \
+            --image ghcr.io/joaovictorvm/gazua --image-version "$version" --image-digest "$IMAGE_DIGEST"
+          (cd release-assets && sha256sum -- * > "$RUNNER_TEMP/ASSETS.sha256")
+          mv "$RUNNER_TEMP/ASSETS.sha256" release-assets/ASSETS.sha256
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: release-assets
+          if-no-files-found: error
+
+  attest-image:
+    needs: [publish-image, sbom-image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sbom-image.outputs.artifact-id }}
+          path: release-assets
+      - id: names
+        name: Check the digests and name the image SBOM
+        working-directory: release-assets
+        run: |
+          sha256sum --check --strict ASSETS.sha256
+          echo "sbom=gazua-image-${GITHUB_REF_NAME#v}.spdx.json" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/joaovictorvm/gazua
+          subject-digest: ${{ needs.publish-image.outputs.digest }}
+          push-to-registry: true
+      - name: Attest the image SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/joaovictorvm/gazua
+          subject-digest: ${{ needs.publish-image.outputs.digest }}
+          sbom-path: release-assets/${{ steps.names.outputs.sbom }}
+          push-to-registry: true
+
+  release-assets:
+    needs: [sbom-image, attest, attest-image, verify-publication, verify-npm-publication]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sbom-image.outputs.artifact-id }}
+          path: release-assets
+      - name: Check the digests
+        working-directory: release-assets
+        run: |
+          sha256sum --check --strict ASSETS.sha256
+          rm ASSETS.sha256
+          test "$(find . -name '*.spdx.json' | wc -l)" -eq 4
+      - name: Attach the checksums and SBOMs to the release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "$GITHUB_REF_NAME" --notes "Verification steps: docs/releasing.md"
+          release-assets/*
+
+  verify-release:
+    needs: [build, publish-image, release-assets]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: release-artifacts
+      - name: Check the digests
+        run: >-
+          uv run --no-project .github/scripts/release_checks.py verify-inventory
+          --directory release-artifacts
+      - name: Compare the public release assets with the validated subjects
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release-download
+          uv run --no-project .github/scripts/release_checks.py verify-release-assets \
+            --assets release-download --directory release-artifacts
+      - name: Verify the build provenance and the SPDX predicate of every subject
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.digest }}
+        run: |
+          for subject in release-artifacts/dist/* release-artifacts/npm/*; do
+            for predicate in https://slsa.dev/provenance/v1 https://spdx.dev/Document/v2.3; do
+              gh attestation verify "$subject" --repo "$GITHUB_REPOSITORY" --predicate-type "$predicate"
+            done
+          done
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
+          mkdir -p "$DOCKER_CONFIG"
+          auth="$(printf '%s:%s' "$GITHUB_ACTOR" "$GH_TOKEN" | base64 --wrap=0)"
+          printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" > "$DOCKER_CONFIG/config.json"
+          for predicate in https://slsa.dev/provenance/v1 https://spdx.dev/Document/v2.3; do
+            gh attestation verify "oci://ghcr.io/joaovictorvm/gazua@$IMAGE_DIGEST" \
+              --repo "$GITHUB_REPOSITORY" --predicate-type "$predicate"
+          done
+          rm -rf "$DOCKER_CONFIG"
 
   verify-publication:
     needs: [build, publish]
