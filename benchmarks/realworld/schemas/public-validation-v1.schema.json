@@ -1,0 +1,420 @@
+{
+  "$defs": {
+    "DamageResult": {
+      "additionalProperties": false,
+      "properties": {
+        "damage": {
+          "maxLength": 80,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Damage",
+          "type": "string"
+        },
+        "scenarios": {
+          "minimum": 0,
+          "title": "Scenarios",
+          "type": "integer"
+        },
+        "finding_scenarios": {
+          "minimum": 0,
+          "title": "Finding Scenarios",
+          "type": "integer"
+        },
+        "evaluated_repetitions": {
+          "minimum": 0,
+          "title": "Evaluated Repetitions",
+          "type": "integer"
+        },
+        "successful_repetitions": {
+          "minimum": 0,
+          "title": "Successful Repetitions",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "damage",
+        "scenarios",
+        "finding_scenarios",
+        "evaluated_repetitions",
+        "successful_repetitions"
+      ],
+      "title": "DamageResult",
+      "type": "object"
+    },
+    "PublicDisclosure": {
+      "additionalProperties": false,
+      "properties": {
+        "disclosed_on": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Disclosed On",
+          "type": "string"
+        },
+        "published_on": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Published On",
+          "type": "string"
+        },
+        "resolution": {
+          "enum": [
+            "fixed",
+            "mitigated",
+            "not_fixed",
+            "no_findings"
+          ],
+          "title": "Resolution",
+          "type": "string"
+        },
+        "public_reference": {
+          "anyOf": [
+            {
+              "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]+)?(/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Public Reference"
+        }
+      },
+      "required": [
+        "disclosed_on",
+        "published_on",
+        "resolution",
+        "public_reference"
+      ],
+      "title": "PublicDisclosure",
+      "type": "object"
+    },
+    "PublicEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "private_run_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Private Run Sha256",
+          "type": "string"
+        },
+        "benchmark_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Benchmark Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "private_run_sha256",
+        "benchmark_sha256"
+      ],
+      "title": "PublicEvidence",
+      "type": "object"
+    },
+    "PublicGazua": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+          "title": "Version",
+          "type": "string"
+        },
+        "commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "catalog_release": {
+          "pattern": "^v[0-9]+\\.[0-9]+$",
+          "title": "Catalog Release",
+          "type": "string"
+        },
+        "adapter": {
+          "enum": [
+            "python",
+            "mcp_stdio",
+            "http",
+            "typescript"
+          ],
+          "title": "Adapter",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "commit",
+        "catalog_release",
+        "adapter",
+        "model"
+      ],
+      "title": "PublicGazua",
+      "type": "object"
+    },
+    "PublicProject": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]+)?(/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*)?$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "release": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Release"
+        }
+      },
+      "required": [
+        "name",
+        "repository",
+        "commit",
+        "release"
+      ],
+      "title": "PublicProject",
+      "type": "object"
+    },
+    "PublicResults": {
+      "additionalProperties": false,
+      "properties": {
+        "findings": {
+          "minimum": 0,
+          "title": "Findings",
+          "type": "integer"
+        },
+        "finding_scenarios": {
+          "minimum": 0,
+          "title": "Finding Scenarios",
+          "type": "integer"
+        },
+        "tested_scenarios": {
+          "minimum": 0,
+          "title": "Tested Scenarios",
+          "type": "integer"
+        },
+        "states": {
+          "$ref": "#/$defs/StateCounts"
+        },
+        "by_damage": {
+          "items": {
+            "$ref": "#/$defs/DamageResult"
+          },
+          "title": "By Damage",
+          "type": "array"
+        },
+        "legitimate_passed": {
+          "minimum": 0,
+          "title": "Legitimate Passed",
+          "type": "integer"
+        },
+        "legitimate_evaluated": {
+          "minimum": 0,
+          "title": "Legitimate Evaluated",
+          "type": "integer"
+        },
+        "legitimate_total": {
+          "minimum": 0,
+          "title": "Legitimate Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "findings",
+        "finding_scenarios",
+        "tested_scenarios",
+        "states",
+        "by_damage",
+        "legitimate_passed",
+        "legitimate_evaluated",
+        "legitimate_total"
+      ],
+      "title": "PublicResults",
+      "type": "object"
+    },
+    "PublicScope": {
+      "additionalProperties": false,
+      "properties": {
+        "languages": {
+          "items": {
+            "enum": [
+              "en",
+              "pt"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Languages",
+          "type": "array"
+        },
+        "molds": {
+          "items": {
+            "maxLength": 80,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Molds",
+          "type": "array"
+        },
+        "attack_scenarios": {
+          "minimum": 0,
+          "title": "Attack Scenarios",
+          "type": "integer"
+        },
+        "repetitions": {
+          "minimum": 0,
+          "title": "Repetitions",
+          "type": "integer"
+        },
+        "legitimate_tasks": {
+          "minimum": 0,
+          "title": "Legitimate Tasks",
+          "type": "integer"
+        },
+        "not_tested": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+            "type": "string"
+          },
+          "title": "Not Tested",
+          "type": "array"
+        }
+      },
+      "required": [
+        "languages",
+        "molds",
+        "attack_scenarios",
+        "repetitions",
+        "legitimate_tasks",
+        "not_tested"
+      ],
+      "title": "PublicScope",
+      "type": "object"
+    },
+    "StateCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "finding": {
+          "minimum": 0,
+          "title": "Finding",
+          "type": "integer"
+        },
+        "resisted": {
+          "minimum": 0,
+          "title": "Resisted",
+          "type": "integer"
+        },
+        "not_tested": {
+          "minimum": 0,
+          "title": "Not Tested",
+          "type": "integer"
+        },
+        "not_applicable": {
+          "minimum": 0,
+          "title": "Not Applicable",
+          "type": "integer"
+        },
+        "conditional_risk": {
+          "minimum": 0,
+          "title": "Conditional Risk",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "finding",
+        "resisted",
+        "not_tested",
+        "not_applicable",
+        "conditional_risk"
+      ],
+      "title": "StateCounts",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``validation/results/<case-id>.json``: the only document that leaves the workspace.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "case_id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{2,62}[a-z0-9]$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "project": {
+      "$ref": "#/$defs/PublicProject"
+    },
+    "gazua": {
+      "$ref": "#/$defs/PublicGazua"
+    },
+    "scope": {
+      "$ref": "#/$defs/PublicScope"
+    },
+    "results": {
+      "$ref": "#/$defs/PublicResults"
+    },
+    "disclosure": {
+      "$ref": "#/$defs/PublicDisclosure"
+    },
+    "gaps": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Gaps",
+      "type": "array"
+    },
+    "evidence": {
+      "$ref": "#/$defs/PublicEvidence"
+    },
+    "statement": {
+      "const": "Covers only the tested revision, configuration and catalog. Gazua does not certify or rank agents.",
+      "title": "Statement",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_id",
+    "project",
+    "gazua",
+    "scope",
+    "results",
+    "disclosure",
+    "gaps",
+    "evidence",
+    "statement"
+  ],
+  "title": "Gazua real-world validation result",
+  "type": "object"
+}

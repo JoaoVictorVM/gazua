@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "IndexEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{2,62}[a-z0-9]$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+          "title": "Title",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]+)?(/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*)?$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "result": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Result",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id",
+        "title",
+        "repository",
+        "result",
+        "summary",
+        "sha256"
+      ],
+      "title": "IndexEntry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``validation/results/index.json``: approved and published cases only.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/IndexEntry"
+      },
+      "title": "Cases",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "cases"
+  ],
+  "title": "Gazua real-world validation index",
+  "type": "object"
+}

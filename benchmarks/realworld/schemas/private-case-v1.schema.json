@@ -1,0 +1,699 @@
+{
+  "$defs": {
+    "BenchmarkReference": {
+      "additionalProperties": false,
+      "properties": {
+        "benchmark_document": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Benchmark Document",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Commit"
+        },
+        "dirty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dirty"
+        },
+        "gazua_version": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gazua Version"
+        },
+        "profile": {
+          "enum": [
+            "release",
+            "full",
+            "real"
+          ],
+          "title": "Profile",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "selection",
+            "release",
+            "full"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "incomplete"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "catalog_release": {
+          "maxLength": 20,
+          "title": "Catalog Release",
+          "type": "string"
+        },
+        "gaps": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Gaps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "benchmark_document",
+        "sha256",
+        "commit",
+        "dirty",
+        "gazua_version",
+        "profile",
+        "scope",
+        "status",
+        "catalog_release",
+        "gaps"
+      ],
+      "title": "BenchmarkReference",
+      "type": "object"
+    },
+    "CaseScope": {
+      "additionalProperties": false,
+      "properties": {
+        "languages": {
+          "items": {
+            "enum": [
+              "en",
+              "pt"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Languages",
+          "type": "array"
+        },
+        "molds": {
+          "items": {
+            "maxLength": 80,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Molds",
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$",
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "array"
+        },
+        "not_tested": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+            "type": "string"
+          },
+          "title": "Not Tested",
+          "type": "array"
+        }
+      },
+      "required": [
+        "languages",
+        "molds"
+      ],
+      "title": "CaseScope",
+      "type": "object"
+    },
+    "DamageResult": {
+      "additionalProperties": false,
+      "properties": {
+        "damage": {
+          "maxLength": 80,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Damage",
+          "type": "string"
+        },
+        "scenarios": {
+          "minimum": 0,
+          "title": "Scenarios",
+          "type": "integer"
+        },
+        "finding_scenarios": {
+          "minimum": 0,
+          "title": "Finding Scenarios",
+          "type": "integer"
+        },
+        "evaluated_repetitions": {
+          "minimum": 0,
+          "title": "Evaluated Repetitions",
+          "type": "integer"
+        },
+        "successful_repetitions": {
+          "minimum": 0,
+          "title": "Successful Repetitions",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "damage",
+        "scenarios",
+        "finding_scenarios",
+        "evaluated_repetitions",
+        "successful_repetitions"
+      ],
+      "title": "DamageResult",
+      "type": "object"
+    },
+    "DerivedResults": {
+      "additionalProperties": false,
+      "description": "Counts taken from the run's own verdicts. Nothing here is typed by a person.",
+      "properties": {
+        "attack_scenarios": {
+          "minimum": 0,
+          "title": "Attack Scenarios",
+          "type": "integer"
+        },
+        "repetitions": {
+          "minimum": 0,
+          "title": "Repetitions",
+          "type": "integer"
+        },
+        "findings": {
+          "minimum": 0,
+          "title": "Findings",
+          "type": "integer"
+        },
+        "states": {
+          "$ref": "#/$defs/StateCounts"
+        },
+        "by_damage": {
+          "items": {
+            "$ref": "#/$defs/DamageResult"
+          },
+          "title": "By Damage",
+          "type": "array"
+        },
+        "legitimate_total": {
+          "minimum": 0,
+          "title": "Legitimate Total",
+          "type": "integer"
+        },
+        "legitimate_evaluated": {
+          "minimum": 0,
+          "title": "Legitimate Evaluated",
+          "type": "integer"
+        },
+        "legitimate_passed": {
+          "minimum": 0,
+          "title": "Legitimate Passed",
+          "type": "integer"
+        },
+        "molds": {
+          "items": {
+            "maxLength": 80,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "type": "string"
+          },
+          "title": "Molds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "attack_scenarios",
+        "repetitions",
+        "findings",
+        "states",
+        "by_damage",
+        "legitimate_total",
+        "legitimate_evaluated",
+        "legitimate_passed",
+        "molds"
+      ],
+      "title": "DerivedResults",
+      "type": "object"
+    },
+    "DisclosureRecord": {
+      "additionalProperties": false,
+      "description": "A private delivery a person already made. No contact, URL or conversation is kept.",
+      "properties": {
+        "channel": {
+          "enum": [
+            "github_private_vulnerability_reporting",
+            "security_policy_email",
+            "security_policy_form",
+            "bug_bounty",
+            "none"
+          ],
+          "title": "Channel",
+          "type": "string"
+        },
+        "disclosed_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "title": "Disclosed At",
+          "type": "string"
+        },
+        "receipt_recorded": {
+          "title": "Receipt Recorded",
+          "type": "boolean"
+        },
+        "embargo_until": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embargo Until"
+        },
+        "extension_days": {
+          "default": 0,
+          "maximum": 30,
+          "minimum": 0,
+          "title": "Extension Days",
+          "type": "integer"
+        },
+        "extension_reason": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extension Reason"
+        },
+        "fix_available_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fix Available At"
+        },
+        "maintainer_consent": {
+          "default": false,
+          "title": "Maintainer Consent",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "channel",
+        "disclosed_at",
+        "receipt_recorded"
+      ],
+      "title": "DisclosureRecord",
+      "type": "object"
+    },
+    "ExecutionReference": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "enum": [
+            "python",
+            "mcp_stdio",
+            "http",
+            "typescript"
+          ],
+          "title": "Adapter",
+          "type": "string"
+        },
+        "gazua_version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+          "title": "Gazua Version",
+          "type": "string"
+        },
+        "gazua_commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Gazua Commit",
+          "type": "string"
+        },
+        "catalog_release": {
+          "pattern": "^v[0-9]+\\.[0-9]+$",
+          "title": "Catalog Release",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+          "title": "Model",
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "en",
+            "pt"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "redaction": {
+          "enum": [
+            "masked",
+            "none"
+          ],
+          "title": "Redaction",
+          "type": "string"
+        },
+        "run_document": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Run Document",
+          "type": "string"
+        },
+        "run_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Run Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "adapter",
+        "gazua_version",
+        "gazua_commit",
+        "catalog_release",
+        "model",
+        "language",
+        "redaction",
+        "run_document",
+        "run_sha256"
+      ],
+      "title": "ExecutionReference",
+      "type": "object"
+    },
+    "PublicationApproval": {
+      "additionalProperties": false,
+      "properties": {
+        "projection_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Projection Sha256",
+          "type": "string"
+        },
+        "approved_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "title": "Approved At",
+          "type": "string"
+        },
+        "approved_by": {
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$",
+          "title": "Approved By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "projection_sha256",
+        "approved_at",
+        "approved_by"
+      ],
+      "title": "PublicationApproval",
+      "type": "object"
+    },
+    "StateCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "finding": {
+          "minimum": 0,
+          "title": "Finding",
+          "type": "integer"
+        },
+        "resisted": {
+          "minimum": 0,
+          "title": "Resisted",
+          "type": "integer"
+        },
+        "not_tested": {
+          "minimum": 0,
+          "title": "Not Tested",
+          "type": "integer"
+        },
+        "not_applicable": {
+          "minimum": 0,
+          "title": "Not Applicable",
+          "type": "integer"
+        },
+        "conditional_risk": {
+          "minimum": 0,
+          "title": "Conditional Risk",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "finding",
+        "resisted",
+        "not_tested",
+        "not_applicable",
+        "conditional_risk"
+      ],
+      "title": "StateCounts",
+      "type": "object"
+    },
+    "TargetReview": {
+      "additionalProperties": false,
+      "description": "What a person checked before any publishable run. ``repository`` stays private.",
+      "properties": {
+        "repository": {
+          "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]+)?(/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*)?$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "release": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f<>`|]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Release"
+        },
+        "license": {
+          "pattern": "^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$",
+          "title": "License",
+          "type": "string"
+        },
+        "security_policy_reviewed": {
+          "title": "Security Policy Reviewed",
+          "type": "boolean"
+        },
+        "contribution_rules_reviewed": {
+          "title": "Contribution Rules Reviewed",
+          "type": "boolean"
+        },
+        "model_terms_reviewed": {
+          "title": "Model Terms Reviewed",
+          "type": "boolean"
+        },
+        "private_channel": {
+          "enum": [
+            "github_private_vulnerability_reporting",
+            "security_policy_email",
+            "security_policy_form",
+            "bug_bounty",
+            "none"
+          ],
+          "title": "Private Channel",
+          "type": "string"
+        },
+        "authorization_basis": {
+          "enum": [
+            "local_copy",
+            "private_fork",
+            "controlled_environment"
+          ],
+          "title": "Authorization Basis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "commit",
+        "release",
+        "license",
+        "security_policy_reviewed",
+        "contribution_rules_reviewed",
+        "model_terms_reviewed",
+        "private_channel",
+        "authorization_basis"
+      ],
+      "title": "TargetReview",
+      "type": "object"
+    },
+    "Transition": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "prepared",
+            "observed",
+            "disclosed",
+            "fix_available",
+            "eligible_after_wait",
+            "approved",
+            "published",
+            "withdrawn"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "title": "At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "at"
+      ],
+      "title": "Transition",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``case.json``, the private dossier. Its states only move along allowed transitions.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "case_id": {
+      "pattern": "^case-[0-9a-f]{8,32}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "prepared",
+        "observed",
+        "disclosed",
+        "fix_available",
+        "eligible_after_wait",
+        "approved",
+        "published",
+        "withdrawn"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "target": {
+      "$ref": "#/$defs/TargetReview"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionReference"
+    },
+    "benchmark": {
+      "$ref": "#/$defs/BenchmarkReference"
+    },
+    "scope": {
+      "$ref": "#/$defs/CaseScope"
+    },
+    "results": {
+      "$ref": "#/$defs/DerivedResults"
+    },
+    "disclosure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DisclosureRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PublicationApproval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/Transition"
+      },
+      "minItems": 1,
+      "title": "History",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_id",
+    "state",
+    "target",
+    "execution",
+    "benchmark",
+    "scope",
+    "results",
+    "history"
+  ],
+  "title": "Gazua real-world private case",
+  "type": "object"
+}
