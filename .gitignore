@@ -25,6 +25,12 @@ htmlcov/
 # Local run data
 .gazua/
 
+# Private real-world validation cases, wherever they are placed
+real-world-private/
+**/case-manifest.json
+validation/**/projection.json
+validation/**/case.json
+
 # MCP test fixture build output
 tests/support/mcp_server/node_modules/
 

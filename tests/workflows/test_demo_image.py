@@ -112,7 +112,8 @@ def test_image_publication_is_release_only() -> None:
         for name, job in release["jobs"].items()
         if job.get("permissions", {}).get("packages") == "write"
     }
-    assert writers == {"publish-image"}
+    # Only the push and the attestation stored beside the image write to the registry.
+    assert writers == {"publish-image", "attest-image"}
     publish = release["jobs"]["publish-image"]
     assert publish["needs"] == ["image"]
     assert not any("actions/checkout@" in step.get("uses", "") for step in publish["steps"])
@@ -136,3 +137,38 @@ def test_demo_gif_and_documented_commands_exist() -> None:
     if "docs/assets/demo.gif" in readme:
         assert gif.read_bytes()[:6] in (b"GIF87a", b"GIF89a")
         assert re.search(r"!\[[^\]]{20,}\]\(docs/assets/demo\.gif\)", readme)
+
+
+def test_published_digest_is_the_tested_image_subject() -> None:
+    jobs = _load("release.yml")["jobs"]
+
+    image = " ".join(step.get("run", "") for step in jobs["image"]["steps"])
+    assert "docker image inspect --format '{{.Id}}' \"$GAZUA_IMAGE\" > image/IMAGE_ID" in image
+    assert "sha256sum gazua-image.tar raw-image.spdx.json IMAGE_ID > SHA256SUMS" in image
+    names = [step.get("name", "") for step in jobs["image"]["steps"]]
+    assert names.index("Inventory the tested image") > names.index(
+        "Build the image and run the demo in it with networking disabled"
+    )
+
+    publish = jobs["publish-image"]
+    assert publish["outputs"]["digest"] == "${{ steps.push.outputs.digest }}"
+    push = next(step["run"] for step in publish["steps"] if step.get("id") == "push")
+    # The loaded image and the one the registry serves by digest are both the tested image.
+    assert push.count('= "$tested"') == 2
+    assert 'docker pull "ghcr.io/joaovictorvm/gazua@$digest"' in push
+    assert push.index("docker push") < push.index("docker pull")
+    assert 'echo "digest=$digest" >> "$GITHUB_OUTPUT"' in push
+    for job_name, job in jobs.items():
+        commands = " ".join(step.get("run", "") for step in job.get("steps", []))
+        assert ("docker build" in commands) == (job_name == "image"), job_name
+
+    digest = "${{ needs.publish-image.outputs.digest }}"
+    bind = next(
+        step for step in jobs["sbom-image"]["steps"] if "--image-digest" in step.get("run", "")
+    )
+    assert bind["env"]["IMAGE_DIGEST"] == digest
+    assert '--digest "$IMAGE_DIGEST"' in bind["run"]
+    for step in jobs["attest-image"]["steps"]:
+        if "subject-digest" in step.get("with", {}):
+            assert step["with"]["subject-digest"] == digest
+    assert jobs["verify-release"]["steps"][-1]["env"]["IMAGE_DIGEST"] == digest

@@ -727,3 +727,19 @@ def benchmark_selection(tmp_path_factory: pytest.TempPathFactory) -> Any:
         root=root,
         say=lambda _line: None,
     )
+
+
+@pytest.fixture(scope="session")
+def realworld_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, bytes]:
+    """Real agent-mode run documents of the scripted agent, masked and unmasked."""
+    from report_support import local_environment
+
+    documents: dict[str, bytes] = {}
+    for name, extra in (("masked", ()), ("unmasked", ("--no-redact",))):
+        project = AgentProject(tmp_path_factory.mktemp(f"realworld-{name}"))
+        (project.root / ".gitignore").write_text(".gazua/\n", encoding="utf-8")
+        result = project.cli("--agent", "--mold", "secret-04", *extra, env=local_environment())
+        assert result.returncode in (0, 1), result.stderr
+        [path] = (project.root / ".gazua" / "runs").glob("*/run.json")
+        documents[name] = path.read_bytes()
+    return documents

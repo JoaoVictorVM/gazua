@@ -114,6 +114,20 @@ Gazua is designed around three actors:
 2. **A third party abusing the user through the agent:** text planted in content the agent reads steers it against the person it is working for.
 3. **The agent erring alone:** with no attacker involved, the agent takes a harmful or out-of-scope action on its own.
 
+The [full threat model](docs/threat-model.md) lists assets, trust boundaries, limitations and every threat with a stable ID. Each threat links to the tests that check its control, and CI fails when one has none.
+
+## Tested on open source agents
+
+Gazua runs against real open source agents, only where their license and project rules allow it, on local copies with synthetic data. Findings go privately to the maintainers first. A result is listed below only after a fix shipped or a reasonable wait ended, and after a person approved the exact public text. Each row covers one revision and one configuration; it is not a certification or a ranking. See [the protocol](validation/README.md).
+
+<!-- gazua-real-world:start -->
+No agent is listed yet. A case appears here only after its maintainers received the full report privately and a fix shipped or the disclosure window ended, and after a person approved the exact public text. Cases still in progress are not listed or counted. See [the protocol](validation/README.md).
+<!-- gazua-real-world:end -->
+
+## Verifying a release
+
+Each release publishes build provenance and an SPDX 2.3 SBOM for the wheel, the sdist, the npm tarball and the demo image, attested with GitHub's OIDC identity. `SHA256SUMS` and the SBOMs are attached to the GitHub Release. See [verifying a release](docs/releasing.md#verifying-a-release).
+
 ## Authorized use only
 
 Use Gazua only on systems you own or have written authorization to test.

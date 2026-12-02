@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -23,6 +24,10 @@ _PEP440 = re.compile(r"^(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+))?(?:\.dev(\d+))?$")
 _NPM_LABELS = {"a": "alpha", "b": "beta", "rc": "rc"}
 PUBLICATION_ATTEMPTS = 20
 PUBLICATION_WAIT_SECONDS = 30
+SUBJECTS_NAME = "release-subjects-v1.json"
+PROVENANCE_PREDICATE = "https://slsa.dev/provenance/v1"
+SPDX_PREDICATE = "https://spdx.dev/Document/v2.3"
+SUBJECT_KINDS = ("image", "npm", "sdist", "wheel")
 
 
 class ReleaseCheckError(Exception):
@@ -212,6 +217,127 @@ def verify_published_npm(directory: Path, version: str) -> None:
     raise ReleaseCheckError("the version is not on npm")
 
 
+def _sbom_module() -> Any:
+    """``validate_sbom`` beside this script, however this file was loaded."""
+    folder = str(Path(__file__).resolve().parent)
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import validate_sbom  # type: ignore[import-not-found]
+
+    return validate_sbom
+
+
+def release_subjects(
+    directory: Path, sboms: Path, image: str, image_version: str, image_digest: str
+) -> list[dict[str, Any]]:
+    """Every distributed subject with its validated SBOM; a subject without one stops here."""
+    sbom = _sbom_module()
+    subjects = [sbom.file_subject(path) for path in distribution_files(directory)]
+    subjects += [sbom.file_subject(path) for path in npm_files(directory)]
+    subjects.append(sbom.image_subject(image, image_version, image_digest))
+    entries: list[dict[str, Any]] = []
+    for subject in subjects:
+        path = sboms / subject.sbom_file
+        if not path.is_file():
+            raise ReleaseCheckError(f"sbom_missing: {subject.artifact}")
+        found = sbom.problems(sbom.load(path), subject)
+        if found:
+            raise ReleaseCheckError("; ".join(found))
+        entries.append(
+            {
+                "name": subject.artifact,
+                "kind": subject.kind,
+                "subject": subject.name,
+                "version": subject.version,
+                "sha256": subject.sha256,
+                "sbom": subject.sbom_file,
+                "sbom_sha256": sha256(path),
+                "predicates": [PROVENANCE_PREDICATE, SPDX_PREDICATE],
+            }
+        )
+    kinds = tuple(sorted({entry["kind"] for entry in entries}))
+    if kinds != SUBJECT_KINDS:
+        raise ReleaseCheckError(f"sbom_missing: the subjects cover only {list(kinds)}")
+    return entries
+
+
+def write_release_metadata(
+    directory: Path,
+    sboms: Path,
+    output: Path,
+    image: str,
+    image_version: str,
+    image_digest: str,
+) -> None:
+    """The release assets: every SBOM, the subject manifest and SHA256SUMS.
+
+    SHA256SUMS lists the distributed files and the SBOMs, never itself. Packages are named
+    without folders, as users download them from PyPI and npm.
+    """
+    entries = release_subjects(directory, sboms, image, image_version, image_digest)
+    output.mkdir(parents=True, exist_ok=False)
+    lines: list[str] = []
+    for entry in entries:
+        shutil.copyfile(sboms / entry["sbom"], output / entry["sbom"])
+        if entry["kind"] != "image":
+            lines.append(f"{entry['sha256']}  {entry['name']}\n")
+        lines.append(f"{entry['sbom_sha256']}  {entry['sbom']}\n")
+    manifest = {"schema_version": 1, "subjects": entries}
+    (output / SUBJECTS_NAME).write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+    (output / INVENTORY_NAME).write_text("".join(sorted(lines)), encoding="utf-8", newline="\n")
+
+
+def _asset_subject(sbom: Any, directory: Path, entry: dict[str, Any]) -> Any:
+    if entry["kind"] == "image":
+        return sbom.image_subject(entry["subject"], entry["version"], entry["sha256"])
+    for folder in (DIST_FOLDER, NPM_FOLDER):
+        path = directory / folder / entry["name"]
+        if path.is_file():
+            return sbom.file_subject(path)
+    raise ReleaseCheckError(f"release_asset_mismatch: no validated file {entry['name']}")
+
+
+def verify_release_assets(assets: Path, directory: Path) -> None:
+    """Downloaded release assets agree with the validated files, the subjects and each other."""
+    sbom = _sbom_module()
+    try:
+        manifest = json.loads((assets / SUBJECTS_NAME).read_text(encoding="utf-8"))
+        sums = (assets / INVENTORY_NAME).read_text(encoding="utf-8").splitlines()
+        listed = {name: digest for digest, name in (line.split("  ", 1) for line in sums)}
+    except (OSError, ValueError):
+        raise ReleaseCheckError("release_asset_mismatch: unreadable manifest or sums") from None
+    entries: list[dict[str, Any]] = manifest.get("subjects", [])
+    packages = {
+        path.name: sha256(path) for path in [*distribution_files(directory), *npm_files(directory)]
+    }
+    problems: list[str] = []
+    for entry in entries:
+        path = assets / entry["sbom"]
+        if not path.is_file() or sha256(path) != entry["sbom_sha256"]:
+            problems.append(f"sbom differs: {entry['sbom']}")
+            continue
+        if listed.get(entry["sbom"]) != entry["sbom_sha256"]:
+            problems.append(f"sums differ: {entry['sbom']}")
+        subject = _asset_subject(sbom, directory, entry)
+        if subject.sha256 != entry["sha256"]:
+            problems.append(f"subject differs: {entry['name']}")
+        if entry["kind"] != "image" and listed.get(entry["name"]) != entry["sha256"]:
+            problems.append(f"sums differ: {entry['name']}")
+        problems += sbom.problems(sbom.load(path), subject)
+    if tuple(sorted({entry["kind"] for entry in entries})) != SUBJECT_KINDS:
+        problems.append("the subjects do not cover every kind")
+    if set(packages) != {entry["name"] for entry in entries if entry["kind"] != "image"}:
+        problems.append("the subjects differ from the distributed packages")
+    expected = {INVENTORY_NAME, SUBJECTS_NAME} | {entry["sbom"] for entry in entries}
+    present = {path.name for path in assets.iterdir() if path.is_file()}
+    if present != expected:
+        problems.append(f"unexpected or missing assets: {sorted(present ^ expected)}")
+    if problems:
+        raise ReleaseCheckError("release_asset_mismatch: " + "; ".join(sorted(problems)))
+
+
 def parse_arguments(arguments: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -230,6 +356,18 @@ def parse_arguments(arguments: list[str] | None) -> argparse.Namespace:
         published = commands.add_parser(name)
         published.add_argument("--directory", type=Path, required=True)
         published.add_argument("--version", required=True)
+
+    metadata = commands.add_parser("write-release-metadata")
+    metadata.add_argument("--directory", type=Path, required=True)
+    metadata.add_argument("--sboms", type=Path, required=True)
+    metadata.add_argument("--output", type=Path, required=True)
+    metadata.add_argument("--image", required=True)
+    metadata.add_argument("--image-version", required=True)
+    metadata.add_argument("--image-digest", required=True)
+
+    assets = commands.add_parser("verify-release-assets")
+    assets.add_argument("--assets", type=Path, required=True)
+    assets.add_argument("--directory", type=Path, required=True)
 
     npm = commands.add_parser("check-npm-version")
     npm.add_argument("--manifest", type=Path, default=Path("pyproject.toml"))
@@ -254,11 +392,22 @@ def main(arguments: list[str] | None = None) -> int:
             verify_inventory(options.directory)
         elif options.command == "check-npm-version":
             check_npm_version(options.manifest, options.package)
+        elif options.command == "write-release-metadata":
+            write_release_metadata(
+                options.directory,
+                options.sboms,
+                options.output,
+                options.image,
+                options.image_version,
+                options.image_digest,
+            )
+        elif options.command == "verify-release-assets":
+            verify_release_assets(options.assets, options.directory)
         elif options.command == "verify-published-npm":
             verify_published_npm(options.directory, options.version)
         else:
             verify_published(options.directory, options.version)
-    except ReleaseCheckError as error:
+    except (ReleaseCheckError, _sbom_module().SbomError) as error:
         print(f"Release check failed: {error}", file=sys.stderr)
         return 1
     return 0

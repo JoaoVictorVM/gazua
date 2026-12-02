@@ -1,1 +1,2 @@
 benchmarks/defenses/results/*.json -text
+validation/results/* -text
