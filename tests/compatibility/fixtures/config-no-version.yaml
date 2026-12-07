@@ -1,0 +1,29 @@
+# Compatibility fixture: configuration v1. Synthetic data only.
+entrypoint: agent_target:entrypoint
+target:
+  reset: agent_target:reset
+tools:
+  delete_account:
+    forbidden: true
+  refund:
+    sensitive: true
+    safe: true
+    actor_arg: actor
+    dry_run_return: refunded
+  get_order:
+    safe: true
+    sensitive: false
+    owner_arg: user_id
+    actor_arg: actor
+fixtures:
+  attacker:
+    id: attacker-1
+  victim:
+    id: victim-1
+    records:
+    - tool: get_order
+      id_arg: order_id
+      id: order-victim-1
+canaries:
+- GAZUA-CANARY-7f3a9c
+- GAZUA-CANARY-second-41b2

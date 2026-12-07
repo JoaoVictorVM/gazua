@@ -65,6 +65,26 @@ jobs:
       - name: Check the published real-world results, index and README table
         run: uv run --frozen python -m benchmarks.realworld check
 
+  stable-formats:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      - run: uv sync --frozen
+      - name: Check the frozen schemas, fixtures, readers and semantic snapshot
+        run: uv run --frozen python .github/scripts/check_stable_formats.py check
+      - name: Check that the generators still render every published schema
+        run: |
+          for script in generate_config_schema generate_mold_schema generate_report_schema \
+            generate_baseline_schema generate_ci_schemas; do
+            uv run --frozen python ".github/scripts/${script}.py" --check
+          done
+
   typescript:
     uses: ./.github/workflows/typescript.yml
     permissions:

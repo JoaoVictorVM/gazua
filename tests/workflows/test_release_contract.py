@@ -532,3 +532,31 @@ def test_publish_depends_on_validated_sboms_and_attestations() -> None:
     assert "--verify-tag" in commands
     metadata = " ".join(step.get("run", "") for step in steps_of(jobs["sbom-image"]))
     assert "write-release-metadata" in metadata
+
+
+def test_release_requires_stable_format_gate() -> None:
+    ci_jobs = load("ci.yml")["jobs"]
+    gate = ci_jobs["stable-formats"]
+    commands = [step.get("run", "") for step in steps_of(gate)]
+    assert any("check_stable_formats.py check" in item for item in commands)
+    generators = next(item for item in commands if "--check" in item)
+    for script in (
+        "generate_config_schema",
+        "generate_mold_schema",
+        "generate_report_schema",
+        "generate_baseline_schema",
+        "generate_ci_schemas",
+    ):
+        assert script in generators
+    assert not UNCONDITIONAL_RUN.search(str(gate.get("if", "")))
+    assert "continue-on-error" not in gate
+
+    jobs = load("release.yml")["jobs"]
+    assert jobs["gates"]["uses"] == "./.github/workflows/ci.yml"
+    assert {"gates", "build"} <= required_jobs(jobs, "publish")
+    build = [step.get("run", "") for step in steps_of(jobs["build"])]
+    built = next(index for index, item in enumerate(build) if "uv build" in item)
+    checked = next(index for index, item in enumerate(build) if "check-dist" in item)
+    inventory = next(index for index, item in enumerate(build) if "write-inventory" in item)
+    assert built < checked < inventory
+    assert "--directory release-artifacts/dist" in build[checked]

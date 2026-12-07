@@ -217,3 +217,78 @@ def test_generators_never_replace_a_frozen_schema(schema_files: ModuleType, tmp_
     assert schema_files.publish(tmp_path, {"run-v99.schema.json": "new\n"}, []) == 0
     assert (tmp_path / "run-v99.schema.json").read_text(encoding="utf-8") == "new\n"
     assert schema_files.publish(tmp_path, {"run-v1.schema.json": "published\n"}, ["--check"]) == 0
+
+
+def copy_corpus(gate: ModuleType, root: Path) -> dict[str, Any]:
+    manifest = gate.read_manifest()
+    for item in manifest["entries"]:
+        target = root / item["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / item["path"], target)
+    return manifest
+
+
+def test_every_supported_version_has_schema_fixture_and_reader(gate: ModuleType) -> None:
+    manifest = gate.read_manifest()
+
+    assert gate.coverage_problems(manifest) == []
+    assert gate.reader_problems(manifest) == []
+    for descriptor in FORMATS.values():
+        for version in descriptor.supported:
+            assert (SCHEMAS / descriptor.schema_files[version]).is_file()
+    expectations = {
+        (item["format"], item["reader_expectation"])
+        for item in manifest["entries"]
+        if item["kind"] != "schema"
+    }
+    for descriptor in PRIMARY_FORMATS:
+        assert (descriptor.name, "rejected_unsupported") in expectations
+    assert ("run", "adapted") in expectations
+
+
+def test_gate_detects_a_changed_result_for_the_same_inputs(
+    gate: ModuleType, tmp_path: Path
+) -> None:
+    manifest = copy_corpus(gate, tmp_path)
+    assert gate.semantic_problems(manifest, tmp_path) == []
+
+    path = tmp_path / "tests/compatibility/expected/semantics-v1.json"
+    frozen = json.loads(path.read_text(encoding="utf-8"))
+    frozen["runs"]["1"]["findings"][0]["severity"] = "low"
+    path.write_text(json.dumps(frozen, indent=2, sort_keys=True), encoding="utf-8")
+
+    assert gate.semantic_problems(manifest, tmp_path) == [
+        "format_contract_drift: the corpus no longer produces "
+        "tests/compatibility/expected/semantics-v1.json; the same inputs changed result"
+    ]
+
+
+def test_gate_detects_a_reader_that_stops_refusing(gate: ModuleType) -> None:
+    manifest = gate.read_manifest()
+    entry = next(item for item in manifest["entries"] if item["path"].endswith("run-v7.json"))
+    lenient = {**manifest, "entries": [{**entry, "reader_expectation": "adapted"}]}
+
+    assert gate.reader_problems(lenient) == [
+        "format_contract_drift: tests/compatibility/fixtures/run-v7.json was "
+        "rejected_unsupported, expected adapted"
+    ]
+
+
+def test_gate_finds_schemas_in_distributions(gate: ModuleType, tmp_path: Path) -> None:
+    import tarfile
+    import zipfile
+
+    manifest = gate.read_manifest()
+    schemas = [item for item in manifest["entries"] if item["kind"] == "schema"]
+    with zipfile.ZipFile(tmp_path / "gazua-1.0.0-py3-none-any.whl", "w") as wheel:
+        for item in schemas:
+            wheel.write(ROOT / item["path"], "gazua/schemas/" + Path(item["path"]).name)
+    with tarfile.open(tmp_path / "gazua-1.0.0.tar.gz", "w:gz") as sdist:
+        for item in schemas[1:]:
+            sdist.add(ROOT / item["path"], "gazua-1.0.0/" + item["path"])
+
+    with pytest.raises(gate.DriftError) as caught:
+        gate.check_dist(tmp_path, manifest)
+
+    missing = Path(schemas[0]["path"]).name
+    assert caught.value.problems == [f"format_contract_drift: gazua-1.0.0.tar.gz lacks {missing}"]

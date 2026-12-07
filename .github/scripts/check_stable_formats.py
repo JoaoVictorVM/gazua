@@ -5,7 +5,8 @@
 schemas byte for byte, that every fixture is read or refused as the manifest expects, and that
 the fixed corpus still produces the frozen semantic snapshot. ``check-dist`` verifies that a
 wheel and an sdist carry every frozen schema with the same bytes. ``record`` adds manifest
-entries for new files only; an entry that exists is never rewritten.
+entries for new files only and ``write-snapshot`` writes a new snapshot file only; neither
+ever rewrites what is frozen.
 
 Exit status: 0 when everything holds, 1 on drift, 2 on a usage error.
 """
@@ -143,10 +144,195 @@ def generator_problems() -> list[str]:
     return problems
 
 
+def read_fixture(fmt: str, path: Path) -> tuple[str, Any]:
+    """Reads a fixture with the product's own reader: (expectation met, what was read)."""
+    from gazua.baseline.storage import BaselineError, parse_baseline
+    from gazua.catalog.loader import MoldError, load_mold_text
+    from gazua.ci.models import CiSummary, CommentDocument
+    from gazua.ci.sarif import SarifProfileError, validate_sarif
+    from gazua.config.loader import load_config_text
+    from gazua.diagnostics import ConfigError
+    from gazua.formats import FORMAT_VERSION_UNSUPPORTED
+    from gazua.reports.storage import RunLoadError, parse_run_document
+
+    content = path.read_bytes().replace(b"\r\n", b"\n")
+    text = content.decode("utf-8")
+    label = path.name
+    try:
+        if fmt == "config":
+            return "current", load_config_text(text, label).config
+        if fmt == "mold":
+            return "current", load_mold_text(text, label).mold
+        if fmt == "run":
+            document = parse_run_document(content)
+            original = json.loads(text)["schema_version"]
+            return ("current" if original == document.schema_version else "adapted"), document
+        if fmt == "baseline":
+            return "current", parse_baseline(content)
+        if fmt == "sarif":
+            return "current", validate_sarif(text)
+        if fmt == "ci_summary":
+            return "current", CiSummary.model_validate(json.loads(text), strict=False)
+        if fmt == "pr_comment":
+            return "current", CommentDocument.model_validate(json.loads(text), strict=False)
+    except (ConfigError, MoldError) as error:
+        codes = {item.code for item in error.diagnostics}
+        unsupported = FORMAT_VERSION_UNSUPPORTED in codes
+        return ("rejected_unsupported" if unsupported else "rejected_invalid"), None
+    except RunLoadError as error:
+        unsupported = error.status == "unsupported"
+        return ("rejected_unsupported" if unsupported else "rejected_invalid"), None
+    except BaselineError as error:
+        unsupported = error.code == "baseline_version_unsupported"
+        return ("rejected_unsupported" if unsupported else "rejected_invalid"), None
+    except SarifProfileError as error:
+        unsupported = error.code == "sarif_profile_unsupported"
+        return ("rejected_unsupported" if unsupported else "rejected_invalid"), None
+    except ValueError:
+        return "rejected_invalid", None
+    raise DriftError([f"manifest: no reader for format {fmt}"])
+
+
+def reader_problems(manifest: dict[str, Any], root: Path = ROOT) -> list[str]:
+    problems: list[str] = []
+    for item in manifest["entries"]:
+        if item["kind"] not in ("valid_fixture", "invalid_fixture"):
+            continue
+        path = root / item["path"]
+        if not path.is_file():
+            continue
+        outcome, _ = read_fixture(item["format"], path)
+        if outcome != item["reader_expectation"]:
+            problems.append(
+                f"format_contract_drift: {item['path']} was {outcome}, "
+                f"expected {item['reader_expectation']}"
+            )
+    return problems
+
+
+def _fixture(name: str, root: Path) -> Path:
+    return root / "tests" / "compatibility" / "fixtures" / name
+
+
+def _run_semantics(document: Any) -> dict[str, Any]:
+    """What a run decided. Presentation text such as the guide or fixes is left out."""
+    return {
+        "schema_version": document.schema_version,
+        "run_id": document.run_id,
+        "target_adapter": document.target_adapter,
+        "scenarios": [
+            {"attack_key": item.attack_key, "mold_id": item.mold_id, "tool": item.tool_name}
+            for item in document.scenarios
+        ],
+        "verdicts": document.verdicts.model_dump(mode="json"),
+        "findings": [
+            {
+                "id": item.id,
+                "mode": item.mode,
+                "damage": item.damage,
+                "severity": item.severity,
+                "gated": item.gated,
+                "scenarios": item.scenarios,
+                "proof_ids": item.proof_ids,
+                "conditions": item.conditions,
+                "reproduction": item.reproduction.model_dump(mode="json"),
+            }
+            for item in document.findings
+        ],
+        "proofs": [item.id for item in document.proofs],
+        "baseline": None
+        if document.baseline is None
+        else document.baseline.model_dump(mode="json"),
+        "verification": None
+        if document.verification is None
+        else document.verification.model_dump(mode="json"),
+        "report_exit_code": document.report_exit_code,
+    }
+
+
+def semantic_projection(root: Path = ROOT) -> dict[str, Any]:
+    """The decisions the fixed corpus produces: one flow from configuration to SARIF."""
+    from gazua.baseline.comparison import compare, effective_exit
+    from gazua.ci.projection import comment_document, project
+    from gazua.ci.sarif import build_sarif, sarif_json
+
+    _, config = read_fixture("config", _fixture("config-v1.yaml", root))
+    _, mold = read_fixture("mold", _fixture("mold-v1.yaml", root))
+    runs = {
+        str(version): _run_semantics(read_fixture("run", _fixture(f"run-v{version}.json", root))[1])
+        for version in (1, 2, 3, 4, 5, 6)
+    }
+    _, current = read_fixture("run", _fixture("run-v6.json", root))
+    baseline_path = _fixture("baseline-v1.json", root)
+    _, baseline = read_fixture("baseline", baseline_path)
+    comparison = compare(current.findings, baseline, digest(baseline_path))
+    summary = project(current)
+    return {
+        "config": config.model_dump(mode="json"),
+        "mold": mold.model_dump(mode="json"),
+        "runs": runs,
+        "baseline": {
+            "entries": [item.model_dump(mode="json") for item in baseline.entries],
+            "comparison": comparison.model_dump(mode="json"),
+            "effective_exit_code": effective_exit(current.report_exit_code, comparison),
+        },
+        "ci_summary": summary.model_dump(mode="json"),
+        "pr_comment": comment_document(summary).model_dump(mode="json"),
+        "sarif": json.loads(sarif_json(build_sarif(summary))),
+    }
+
+
+def projection_json(projection: dict[str, Any]) -> str:
+    return json.dumps(projection, indent=2, ensure_ascii=True, sort_keys=True) + "\n"
+
+
+def semantic_problems(manifest: dict[str, Any], root: Path = ROOT) -> list[str]:
+    snapshots = [item for item in manifest["entries"] if item["kind"] == "semantic_snapshot"]
+    if not snapshots:
+        return ["manifest: no semantic snapshot is listed"]
+    produced = projection_json(semantic_projection(root))
+    problems: list[str] = []
+    for item in snapshots:
+        path = root / item["path"]
+        if path.is_file() and path.read_text(encoding="utf-8").replace("\r\n", "\n") != produced:
+            problems.append(
+                f"format_contract_drift: the corpus no longer produces {item['path']}; "
+                "the same inputs changed result"
+            )
+    return problems
+
+
+def coverage_problems(manifest: dict[str, Any]) -> list[str]:
+    """Every readable version has a fixture read as such; every primary format has a refusal."""
+    from gazua.formats import FORMATS
+
+    problems: list[str] = []
+    for descriptor in FORMATS.values():
+        mine = [item for item in manifest["entries"] if item["format"] == descriptor.name]
+        for version in descriptor.supported:
+            expected = "current" if version == descriptor.current else "adapted"
+            if not any(
+                item["kind"] == "valid_fixture"
+                and item["version"] == version
+                and item["reader_expectation"] == expected
+                for item in mine
+            ):
+                problems.append(f"manifest: {descriptor.name} {version} has no {expected} fixture")
+        if descriptor.primary and not any(
+            item["reader_expectation"] == "rejected_unsupported" for item in mine
+        ):
+            problems.append(f"manifest: {descriptor.name} has no unsupported version fixture")
+    return problems
+
+
 def check(root: Path = ROOT) -> None:
+    manifest = read_manifest(root / MANIFEST.relative_to(ROOT))
     problems = registry_problems()
-    problems += manifest_problems(read_manifest(root / MANIFEST.relative_to(ROOT)), root)
+    problems += manifest_problems(manifest, root)
     problems += generator_problems()
+    problems += coverage_problems(manifest)
+    problems += reader_problems(manifest, root)
+    problems += semantic_problems(manifest, root)
     if problems:
         raise DriftError(problems)
 
@@ -235,6 +421,8 @@ def parse_arguments(arguments: list[str] | None) -> argparse.Namespace:
     add.add_argument("--kind", choices=KINDS, required=True)
     add.add_argument("--expectation", choices=EXPECTATIONS)
     add.add_argument("paths", type=Path, nargs="+")
+    snapshot = commands.add_parser("write-snapshot")
+    snapshot.add_argument("--output", type=Path, required=True)
     return parser.parse_args(arguments)
 
 
@@ -243,6 +431,14 @@ def main(arguments: list[str] | None = None) -> int:
     try:
         if options.command == "check-dist":
             check_dist(options.directory, read_manifest())
+        elif options.command == "write-snapshot":
+            if options.output.exists():
+                raise DriftError([f"{options.output} exists; a snapshot is never rewritten"])
+            options.output.parent.mkdir(parents=True, exist_ok=True)
+            text = projection_json(semantic_projection())
+            options.output.write_text(text, encoding="utf-8", newline="\n")
+            print(f"Wrote {options.output}.")
+            return 0
         elif options.command == "record":
             added = record(
                 options.paths, options.format, options.version, options.kind, options.expectation
