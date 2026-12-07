@@ -49,3 +49,37 @@ def test_unknown_schema_has_migration_message() -> None:
 
     assert caught.value.code == "baseline_version_unsupported"
     assert "migration" in MESSAGES["baseline_version_unsupported"]
+
+
+@pytest.mark.parametrize(
+    ("version", "code", "status"),
+    [
+        (2, "baseline_version_unsupported", "unsupported"),
+        (40, "baseline_version_unsupported", "unsupported"),
+        ("1", "baseline_invalid", "invalid"),
+        (True, "baseline_invalid", "invalid"),
+        (None, "baseline_invalid", "missing"),
+    ],
+)
+def test_unknown_schema_has_actionable_migration_message(
+    version: object, code: str, status: str
+) -> None:
+    data = document_data(entry())
+    if version is None:
+        data.pop("schema_version")
+    else:
+        data["schema_version"] = version
+
+    with pytest.raises(BaselineError) as caught:
+        parse_baseline(json.dumps(data).encode())
+
+    assert (caught.value.code, caught.value.field, caught.value.status) == (
+        code,
+        "schema_version",
+        status,
+    )
+    message = caught.value.message
+    assert "Expected schema_version: 1." in message
+    assert "migration" in message
+    assert "docs/formats.md#baseline" in message
+    assert "empty" not in message

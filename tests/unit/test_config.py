@@ -322,15 +322,29 @@ def test_document_without_mapping_root_uses_root_field(text: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text",
-    ["limits: {}\n", "schema_version: 2\n", 'schema_version: "1"\n', "schema_version: true\n"],
-    ids=["missing", "other", "string", "bool"],
+    ("text", "code"),
+    [
+        ("limits: {}\n", "format_version_missing"),
+        ("schema_version: null\n", "format_version_missing"),
+        ("schema_version: 2\n", "format_version_unsupported"),
+        ('schema_version: "1"\n', "format_version_invalid"),
+        ("schema_version: true\n", "format_version_invalid"),
+        ("schema_version: 1.0\n", "format_version_invalid"),
+        ("schema_version: -1\n", "format_version_invalid"),
+    ],
+    ids=["missing", "null", "other", "string", "bool", "float", "negative"],
 )
-def test_unsupported_version_requires_migration(text: str) -> None:
-    diagnostic = only_error(text)
+def test_config_version_errors_link_to_migration(text: str, code: str) -> None:
+    diagnostic = only_error("entrypoint: app:respond\n" + text)
 
-    assert (diagnostic.code, diagnostic.field) == ("unsupported_version", "schema_version")
+    assert (diagnostic.code, diagnostic.field) == (code, "schema_version")
+    assert diagnostic.file is not None
+    assert diagnostic.line is not None
+    assert diagnostic.column is not None
+    assert "Expected schema_version: 1." in diagnostic.message
     assert "migration" in diagnostic.message
+    assert "docs/formats.md#configuration" in diagnostic.message
+    assert "app:respond" not in diagnostic.render()
 
 
 @pytest.mark.parametrize(

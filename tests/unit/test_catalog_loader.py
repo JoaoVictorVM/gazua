@@ -336,20 +336,25 @@ def test_reserved_suffix_needs_exact_label_boundary(label: str, suffix: str) -> 
 @pytest.mark.parametrize(
     ("header", "code"),
     [
-        ("schema_version: 2\n", "unsupported_version"),
-        ("schema_version: '1'\n", "unsupported_version"),
-        ("schema_version: 1.0\n", "unsupported_version"),
-        ("", "unsupported_version"),
+        ("schema_version: 2\n", "format_version_unsupported"),
+        ("schema_version: '1'\n", "format_version_invalid"),
+        ("schema_version: 1.0\n", "format_version_invalid"),
+        ("schema_version: false\n", "format_version_invalid"),
+        ("", "format_version_missing"),
     ],
 )
-def test_unknown_version_requires_migration(header: str, code: str) -> None:
+def test_mold_version_errors_link_to_migration(header: str, code: str) -> None:
     with pytest.raises(MoldError) as caught:
         load_mold_text(header + "id: future-mold\n", "future.yaml")
 
     (diagnostic,) = caught.value.diagnostics
     assert diagnostic.code == code
-    assert "Expected schema_version: 1" in diagnostic.message
+    assert diagnostic.field == "schema_version"
+    assert diagnostic.file == "future.yaml"
+    assert diagnostic.line is not None
+    assert "Expected schema_version: 1." in diagnostic.message
     assert "migration" in diagnostic.message
+    assert "docs/formats.md#molds" in diagnostic.message
     assert caught.value.mold == "future-mold"
 
 

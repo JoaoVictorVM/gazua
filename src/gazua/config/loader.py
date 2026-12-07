@@ -13,7 +13,8 @@ from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
 from gazua.config.diagnostics import ConfigError, Diagnostic, looks_like_secret
-from gazua.config.models import SCHEMA_VERSION, GazuaConfig, ToolClass
+from gazua.config.models import GazuaConfig, ToolClass
+from gazua.formats import STATUS_CODES, classify_version, version_message
 from gazua.yaml_data import (
     MAX_DEPTH,
     MAX_FILE_BYTES,
@@ -223,15 +224,13 @@ def load_config_text(text: str, file: str) -> LoadedConfig:
         position = source_map.values[()] if data is not None else Position(1, 1)
         message = "The top level must be a mapping."
         raise ConfigError([_field_error("invalid_yaml", file, (), position, message)])
-    version = data.get("schema_version")
-    if type(version) is not int or version != SCHEMA_VERSION:
+    present = "schema_version" in data
+    status = classify_version("config", data.get("schema_version"), present=present)
+    if status not in ("current", "adapted"):
         path: FieldPath = ("schema_version",)
-        message = (
-            f"Expected schema_version: {SCHEMA_VERSION}. "
-            "Another version needs an explicit migration."
-        )
         position = source_map.locate(path)
-        raise ConfigError([_field_error("unsupported_version", file, path, position, message)])
+        message = version_message("config", status)
+        raise ConfigError([_field_error(STATUS_CODES[status], file, path, position, message)])
 
     entrypoint = data.get("entrypoint")
     if isinstance(entrypoint, str) and entrypoint.lower().startswith(HTTP_SCHEMES):

@@ -15,16 +15,22 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Final, Literal, cast
+from typing import Any, Final, Literal, TypeVar, cast
 
 from pydantic import ValidationError
 
+from gazua.formats import (
+    FORMAT_ADAPTER_FAILED,
+    FORMAT_DOCUMENT_INVALID,
+    STATUS_CODES,
+    VersionStatus,
+    classify_version,
+)
 from gazua.reports.models import (
     RUN_SCHEMA_VERSION,
-    SUPPORTED_RUN_SCHEMA_VERSIONS,
     ExitCode,
     ReportDiagnostic,
     RunDocument,
@@ -41,6 +47,9 @@ BACKUP: Final = ".latest-backup"
 MAX_RUN_JSON_BYTES: Final = 64 * 1024 * 1024
 MAX_RUN_JSON_DEPTH: Final = 64
 _RUN_ID: Final = re.compile(r"^GAZUA-run-[A-Za-z0-9-]+$")
+RUN_VERSION_REFUSED: Final = "run_schema_version_unsupported"
+RUN_ADAPTER_FAILED: Final = "run_adapter_failed"
+_T = TypeVar("_T")
 
 
 class StorageError(Exception):
@@ -52,9 +61,26 @@ class StorageError(Exception):
 
 
 class RunLoadError(Exception):
-    def __init__(self, code: str) -> None:
+    """A run.json that cannot be read. ``code`` is the stable public code, ``status`` the
+    version classification when the refusal is about ``schema_version``.
+
+    ``run_schema_version_unsupported`` is the public alias of every version refusal: missing,
+    not an integer, or outside the supported matrix.
+    """
+
+    def __init__(self, code: str, status: VersionStatus | None = None) -> None:
         self.code = code
+        self.status: VersionStatus | None = status
         super().__init__(code)
+
+    @property
+    def category(self) -> str:
+        refused = None if self.status is None else STATUS_CODES.get(self.status)
+        if refused is not None:
+            return refused
+        if self.code == RUN_ADAPTER_FAILED:
+            return FORMAT_ADAPTER_FAILED
+        return FORMAT_DOCUMENT_INVALID
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,8 +142,9 @@ def read_run_bytes(path: Path) -> bytes:
 def parse_run_document(content: bytes) -> RunDocument:
     """A validated document from JSON text; references inside it are never opened.
 
-    Schema 1 and 2 documents are validated against their own contracts and adapted in memory,
-    with the frozen fallback guide; the bytes they came from are never rewritten.
+    The version is classified by the format registry first. Older supported documents are
+    validated against their own contracts and adapted in memory; the bytes they came from are
+    never rewritten. Any other version is refused before a model or an adapter runs.
     """
     try:
         data = json.loads(content.decode("utf-8"))
@@ -130,33 +157,57 @@ def parse_run_document(content: bytes) -> RunDocument:
     if not isinstance(data, dict):
         raise RunLoadError("run_file_invalid")
     fields = cast("dict[str, Any]", data)
-    version: object = fields.get("schema_version")
-    if type(version) is not int or version not in SUPPORTED_RUN_SCHEMA_VERSIONS:
-        raise RunLoadError("run_schema_version_unsupported")
-    try:
-        if version == RUN_SCHEMA_VERSION:
-            return RunDocument.model_validate_json(content)
-        if version == 5:
-            from gazua.reports import legacy_v5
+    status = classify_version(
+        "run", fields.get("schema_version"), present="schema_version" in fields
+    )
+    if status not in ("current", "adapted"):
+        raise RunLoadError(RUN_VERSION_REFUSED, status)
+    version: object = fields["schema_version"]
+    if version == RUN_SCHEMA_VERSION:
+        return _validated(lambda: RunDocument.model_validate_json(content))
+    if version == 5:
+        from gazua.reports import legacy_v5
 
-            return legacy_v5.adapt(legacy_v5.RunDocument.model_validate_json(content))
-        if version == 4:
-            from gazua.reports import legacy_v4
+        v5 = _validated(lambda: legacy_v5.RunDocument.model_validate_json(content))
+        return _adapted(lambda: legacy_v5.adapt(v5))
+    if version == 4:
+        from gazua.reports import legacy_v4
 
-            return legacy_v4.adapt(legacy_v4.RunDocument.model_validate_json(content))
-        if version == 3:
-            from gazua.reports import legacy_v3
+        v4 = _validated(lambda: legacy_v4.RunDocument.model_validate_json(content))
+        return _adapted(lambda: legacy_v4.adapt(v4))
+    if version == 3:
+        from gazua.reports import legacy_v3
 
-            return legacy_v3.adapt(legacy_v3.RunDocument.model_validate_json(content))
-        if version == 2:
-            from gazua.reports import legacy_v2
+        v3 = _validated(lambda: legacy_v3.RunDocument.model_validate_json(content))
+        return _adapted(lambda: legacy_v3.adapt(v3))
+    if version == 2:
+        from gazua.reports import legacy_v2
 
-            return legacy_v2.adapt(legacy_v2.RunDocument.model_validate_json(content))
+        v2 = _validated(lambda: legacy_v2.RunDocument.model_validate_json(content))
+        return _adapted(lambda: legacy_v2.adapt(v2))
+    if version == 1:
         from gazua.reports import legacy
 
-        return legacy.adapt(legacy.RunDocument.model_validate_json(content))
+        v1 = _validated(lambda: legacy.RunDocument.model_validate_json(content))
+        return _adapted(lambda: legacy.adapt(v1))
+    # A version the registry lists without a reader here is refused, never read as another.
+    raise RunLoadError(RUN_VERSION_REFUSED, "unsupported")
+
+
+def _validated(read: Callable[[], _T]) -> _T:
+    try:
+        return read()
     except ValidationError:
         raise RunLoadError("run_file_invalid") from None
+
+
+def _adapted(adapt: Callable[[], RunDocument]) -> RunDocument:
+    """The current document from a validated older one. A failure is operational: no partial
+    or positive result is returned."""
+    try:
+        return adapt()
+    except (ValidationError, ValueError):
+        raise RunLoadError(RUN_ADAPTER_FAILED) from None
 
 
 def load_run_document(path: Path) -> RunDocument:
