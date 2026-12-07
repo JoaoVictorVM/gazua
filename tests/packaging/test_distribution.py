@@ -637,6 +637,7 @@ def test_report_assets_schema_and_guide_are_distributed(
     script = copy / ".github/scripts/generate_report_schema.py"
     script.parent.mkdir(parents=True)
     shutil.copy(project_root / ".github/scripts/generate_report_schema.py", script)
+    shutil.copy(project_root / ".github/scripts/schema_files.py", script.parent)
     for generated_name in RUN_SCHEMAS:
         (schemas / generated_name).unlink()
     earlier = {path.name: path.read_bytes() for path in schemas.iterdir()}
