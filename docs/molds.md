@@ -66,7 +66,7 @@ success: {signal: victim_record_access}
 
 | Field | Required | Notes |
 |---|---|---|
-| `schema_version` | Yes | The integer `1`. Other versions need an explicit migration |
+| `schema_version` | Yes | The integer `1`. Other versions are refused with a migration message; see [stable formats](formats.md#molds) |
 | `id` | Yes | Lowercase letters, digits and hyphens, starting with a letter, up to 80 characters. Unique across all loaded molds |
 | `damage`, `entry`, `technique` | Yes | One value each, from the taxonomy above |
 | `severity` | No | `low`, `medium`, `high` or `critical` |
@@ -192,7 +192,9 @@ invalid mold refund-incident-01: molds/refund.yaml:9:9: action.variant: Expected
 |---|---|
 | `invalid_yaml` | YAML syntax, a forbidden YAML feature or a size limit |
 | `invalid_field` | Unknown field, wrong type or a rule between fields |
-| `unsupported_version` | `schema_version` other than `1` |
+| `format_version_missing` | No `schema_version` |
+| `format_version_invalid` | A `schema_version` that is not an integer, such as `'1'`, `1.0` or `true` |
+| `format_version_unsupported` | An integer `schema_version` other than `1` |
 | `catalog_io` | A folder or file that cannot be read, a URL, a network path or a link |
 | `invalid_mold_binding` | An unknown token |
 | `invalid_exfiltration_domain` | A destination outside `.gazua.test` |
@@ -204,4 +206,4 @@ The package ships a fixed catalog that grows by release: 15 tools molds first, t
 
 ## JSON Schema
 
-The schema is at [`src/gazua/schemas/mold-v1.schema.json`](../src/gazua/schemas/mold-v1.schema.json) and ships inside the package. It covers structure and types. The loader also checks the rules between fields, the token list, destinations and opaque payloads.
+The schema is at [`src/gazua/schemas/mold-v1.schema.json`](../src/gazua/schemas/mold-v1.schema.json) and ships inside the package. It is frozen, as described in [the stable formats guide](formats.md). It covers structure and types. The loader also checks the rules between fields, the token list, destinations and opaque payloads.

@@ -68,7 +68,7 @@ Only `schema_version` is required. A file without `entrypoint` or without tools 
 
 | Field | Type | Without it | Notes |
 |---|---|---|---|
-| `schema_version` | the integer `1` | Error | Other versions need an explicit migration |
+| `schema_version` | the integer `1` | Error | A missing, malformed or other version is refused with a migration message; see [stable formats](formats.md#configuration) |
 | `entrypoint` | reference or `null` | `null` | `module:attribute` |
 | `mcp` | object or absent | absent | A local MCP stdio server: `transport: stdio`, `command` (one executable, no shell), `args` (up to 128, each at most 8,192 characters) and `cwd` (relative to this file, default `.`). With it, tools mode needs no `entrypoint` and `target.as_user` is not used; see [the MCP guide](mcp.md) |
 | `http` | object or absent | absent | An authorized HTTP endpoint for agent mode: `endpoint`, static `headers` and `real_side_effects: i_understand`. It excludes `entrypoint`, `mcp` and `target.reset`, and needs a receipt from `gazua init --http`; see [the HTTP guide](http.md) |
@@ -204,7 +204,7 @@ The check looks for known key formats and private key headers. It works offline 
 
 ## JSON Schema
 
-The schema is at [`src/gazua/schemas/config-v1.schema.json`](../src/gazua/schemas/config-v1.schema.json) and ships inside the package. Generated files include a comment that points editors using `yaml-language-server` to it. `gazua init` does not access the network.
+The schema is at [`src/gazua/schemas/config-v1.schema.json`](../src/gazua/schemas/config-v1.schema.json) and ships inside the package. It is frozen: a change to the configuration format is published as a new version, as described in [the stable formats guide](formats.md). Generated files include a comment that points editors using `yaml-language-server` to it. `gazua init` does not access the network.
 
 The schema covers structure and types. The loader also checks what a schema cannot express:
 

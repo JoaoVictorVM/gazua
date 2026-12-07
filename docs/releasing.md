@@ -25,8 +25,8 @@ Finish all of the following before the first release. If the repository's GitHub
 
 3. The workflow then:
    - rejects a tag that differs from the manifest version or that points outside the default branch, and an npm package whose version differs or that has a production dependency;
-   - re-runs the quality gates for the tagged commit;
-   - builds the wheel, the sdist and the npm tarball once, after the npm package's own tests, and records their SHA-256 digests;
+   - re-runs the quality gates for the tagged commit, including the [stable formats](formats.md) check of every frozen schema, fixture and semantic snapshot;
+   - builds the wheel, the sdist and the npm tarball once, after the npm package's own tests, checks that the wheel and the sdist carry every frozen schema with the recorded bytes, and records their SHA-256 digests;
    - installs exactly those files on Windows and Ubuntu and runs their tests, including a TypeScript agent run with the installed wheel and tarball;
    - inventories each of the three files with Syft, validates one SPDX 2.3 document per file against the official schema and its digest, and keeps them as a separate artifact;
    - creates a build provenance attestation for the three files and one SBOM attestation per file, each binding exactly one file to its own SPDX document;
@@ -36,6 +36,16 @@ Finish all of the following before the first release. If the repository's GitHub
 6. The demo image is built from the validated wheel, run offline and inventoried with Syft before it is pushed. After the push, the workflow pulls the image back by its registry digest, checks that it is the tested image, binds the image SBOM to that digest and attests both its provenance and its SBOM in the registry.
 7. The GitHub Release of the tag receives `SHA256SUMS`, `release-subjects-v1.json` and the four `*.spdx.json` files. PyPI and npm receive only their packages.
 8. The last job downloads the release assets, compares them with the validated files, and runs `gh attestation verify` for the build provenance and the SPDX predicate of every package and of the image.
+
+## Changing a stable format
+
+The configuration, molds, run document, baseline and SARIF profile are stable contracts, listed with their versions in [the stable formats guide](formats.md). Their schema files are frozen: the CI and release gates fail when a published schema, a compatibility fixture or the semantic snapshot changes.
+
+- **A release that changes no format** (patch or minor, the usual case) leaves every file in `src/gazua/schemas/` of a stable format and `tests/compatibility/` untouched. The same inputs must give the same results.
+- **A new version of a format** adds its version to the registry in `src/gazua/formats.py`, its model, a new schema file written by the generator (it only writes files that do not exist yet), an adapter from the previous version when the older one stays readable, and fixtures recorded in the compatibility manifest with `check_stable_formats.py record`. The previous schema, fixtures and snapshot stay as they are; a new snapshot is written with `write-snapshot` to a new file.
+- **An incompatible change**, or dropping a version from the read matrix, ships only in a new major version of Gazua, with a migration section in [the stable formats guide](formats.md) and a test of the new refusal.
+
+The package version never selects how a file is read, so this decision is about the format, not about the release number alone.
 
 ## SBOMs and attestations
 

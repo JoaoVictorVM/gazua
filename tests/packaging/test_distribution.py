@@ -758,6 +758,7 @@ def test_all_supported_schemas_ship_in_wheel_and_sdist(
         )
         assert sdist_files[f"src/gazua/schemas/{name}"] == wheel_files[f"gazua/schemas/{name}"]
     assert "gazua/formats.py" in wheel_files
+    assert "docs/formats.md" in sdist_files
 
     environment = tmp_path / "environment"
     created = run_isolated(["uv", "venv", "--python", sys.executable, environment], cwd=tmp_path)
