@@ -105,7 +105,8 @@ def test_corrupt_or_unknown_run_returns_two(tmp_path: Path) -> None:
     (tmp_path / "future.json").write_text(json.dumps(data), encoding="utf-8")
     future = gazua(tmp_path, "issues", "--from", "future.json")
     assert future.returncode == 2
-    assert "schema version" in future.stderr
+    assert "Expected schema_version: 1 to 6." in future.stderr
+    assert "docs/formats.md#run-document" in future.stderr
 
     url = gazua(tmp_path, "issues", "--from", "https://example.org/run.json")
     assert url.returncode == 2

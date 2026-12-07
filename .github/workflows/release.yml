@@ -56,6 +56,10 @@ jobs:
           enable-cache: false
       - name: Build the wheel and the sdist
         run: uv build --out-dir release-artifacts/dist
+      - name: Check that the wheel and the sdist carry every frozen schema
+        run: >-
+          uv run --no-project --python 3.11 .github/scripts/check_stable_formats.py check-dist
+          --directory release-artifacts/dist
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"

@@ -10,6 +10,7 @@ PUBLIC_DOCUMENTS = (
     "docs/execution.md",
     "docs/integration.md",
     "docs/molds.md",
+    "docs/formats.md",
     "docs/releasing.md",
     "docs/tools-mode.md",
     "docs/agent-mode.md",
@@ -358,3 +359,41 @@ def test_readme_and_demo_point_to_the_defenses_guide(project_root: Path) -> None
     assert "docs/defenses.md" in readme
     assert "<!-- gazua-defense-table:start -->" in readme
     assert "defenses.md" in read(project_root, "docs/demo.md")
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "| Run document (`run.json`) | `schema_version` | 6 | 1, 2, 3, 4, 5, 6 |",
+        "`gazua-sarif-v1`",
+        "The file is never rewritten",
+        "never read with the current model or the closest one",
+        "Never remove or edit the version field",
+        "needs a new major version of Gazua",
+        "A published schema file is never edited",
+        "There is no forward compatibility",
+        "check_stable_formats.py check",
+        "### Configuration",
+        "### Molds",
+        "### Run document",
+        "### Baseline",
+        "### SARIF profile",
+    ],
+)
+def test_formats_guide_states_matrix_policy_and_migrations(
+    project_root: Path, statement: str
+) -> None:
+    assert statement in read(project_root, "docs/formats.md")
+
+
+def test_readme_and_guides_point_to_the_formats_guide(project_root: Path) -> None:
+    assert "docs/formats.md" in read(project_root, "README.md")
+    for name, anchor in (
+        ("docs/configuration.md", "formats.md#configuration"),
+        ("docs/molds.md", "formats.md#molds"),
+        ("docs/reports.md", "formats.md#run-document"),
+        ("docs/baseline.md", "formats.md#baseline"),
+        ("docs/ci.md", "formats.md#sarif-profile"),
+        ("docs/releasing.md", "formats.md"),
+    ):
+        assert anchor in read(project_root, name), name

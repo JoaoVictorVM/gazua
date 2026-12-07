@@ -86,3 +86,65 @@ def test_v1_fixtures_still_match_the_producer() -> None:
     assert json.loads(comment_document(summary).model_dump_json()) == json.loads(
         (FIXTURES / "pr-comment-v1.json").read_text(encoding="utf-8")
     )
+
+
+def _with_profile(text: str, run_value: object, invocation_value: object) -> str:
+    data = json.loads(text)
+    for holder, value in (
+        (data["runs"][0]["properties"], run_value),
+        (data["runs"][0]["invocations"][0]["properties"], invocation_value),
+    ):
+        if value is None:
+            holder.pop("gazuaProfile")
+        else:
+            holder["gazuaProfile"] = value
+    return json.dumps(data)
+
+
+def test_sarif_carries_frozen_gazua_profile_version() -> None:
+    from gazua.ci.sarif import SarifProfileError
+    from gazua.formats import FORMATS
+
+    text = sarif_json(build_sarif(project(run_with_baseline("open"))))
+    data = json.loads(text)
+    official = json.loads(SARIF_SCHEMA.read_text(encoding="utf-8"))
+
+    assert FORMATS["sarif"].current == "gazua-sarif-v1"
+    assert data["version"] == "2.1.0"
+    assert data["runs"][0]["properties"]["gazuaProfile"] == "gazua-sarif-v1"
+    assert data["runs"][0]["invocations"][0]["properties"]["gazuaProfile"] == "gazua-sarif-v1"
+    assert "schema_version" not in data
+    jsonschema.Draft4Validator(official).validate(data)
+    validate_sarif(text)
+
+    refusals = {
+        ("gazua-sarif-v2", "gazua-sarif-v2"): "sarif_profile_unsupported",
+        ("gazua-sarif-v1", "gazua-sarif-v2"): "sarif_profile_unsupported",
+        ("gazua-sarif-v1", None): "sarif_profile_invalid",
+        (None, "gazua-sarif-v1"): "sarif_profile_invalid",
+        ("gazua-sarif", "gazua-sarif-v1"): "sarif_profile_invalid",
+        (1, 1): "sarif_profile_invalid",
+    }
+    for (run_value, invocation_value), code in refusals.items():
+        with pytest.raises(SarifProfileError) as caught:
+            validate_sarif(_with_profile(text, run_value, invocation_value))
+        assert caught.value.code == code
+
+
+def test_ci_auxiliary_contracts_are_frozen() -> None:
+    from gazua.formats import FORMATS
+
+    for name, schema_file, fixture in (
+        ("ci_summary", CI_SUMMARY_SCHEMA_FILE, "ci-summary-v1.json"),
+        ("pr_comment", PR_COMMENT_SCHEMA_FILE, "pr-comment-v1.json"),
+    ):
+        descriptor = FORMATS[name]
+        assert not descriptor.primary
+        assert descriptor.schema_files == {1: schema_file}
+        data = json.loads((FIXTURES / fixture).read_text(encoding="utf-8"))
+        assert data["schema_version"] == descriptor.current == 1
+        jsonschema.validate(data, json.loads(packaged_schema(schema_file)))
+    summary = project(run_with_baseline("closed"))
+    comment = comment_document(summary)
+    assert summary.schema_version == comment.schema_version == 1
+    assert comment.counts.new == summary.new_findings

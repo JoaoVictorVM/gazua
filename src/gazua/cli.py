@@ -494,12 +494,21 @@ LOAD_MESSAGES = {
     "run_file_too_large": "This run.json is larger than 64 MiB.",
     "run_file_too_deep": "This run.json nests deeper than 64 levels.",
     "run_file_invalid_json": "This file is not valid JSON.",
-    "run_schema_version_unsupported": (
-        "This run.json uses a schema version this Gazua does not know; it reads schema_version "
-        "1 to 5, so it needs a migration."
-    ),
     "run_file_invalid": "This run.json does not follow the run schema.",
+    "run_adapter_failed": (
+        "This run.json follows an older run schema but could not be adapted to the current one; "
+        "no result was produced from it and the file was left as it is."
+    ),
 }
+
+
+def _run_load_message(error: Any) -> str:
+    """The refusal for a run.json; a version refusal names the readable versions."""
+    from gazua.formats import version_message
+
+    if error.status is not None:
+        return version_message("run", error.status)
+    return LOAD_MESSAGES.get(error.code, "This run.json cannot be read.")
 
 
 def _refuse_no_redact_in_ci(no_redact: bool) -> None:
@@ -1144,7 +1153,7 @@ def report_command(
         content = read_run_bytes(source)
         document = parse_run_document(content)
     except RunLoadError as error:
-        raise _usage_error(LOAD_MESSAGES.get(error.code, "This run.json cannot be read.")) from None
+        raise _usage_error(_run_load_message(error)) from None
     if document.redaction == "none" and not no_redact:
         raise _usage_error(
             "This run.json was captured with --no-redact. Pass --no-redact to rebuild its "
@@ -1230,7 +1239,7 @@ def baseline_command(
     try:
         document = parse_run_document(read_run_bytes(origin))
     except RunLoadError as error:
-        raise _usage_error(LOAD_MESSAGES.get(error.code, "This run.json cannot be read.")) from None
+        raise _usage_error(_run_load_message(error)) from None
     lock: Any = LifecycleLock(root)
     try:
         lock.__enter__()
@@ -1544,7 +1553,7 @@ def issues_command(
     try:
         result = export_issues(Path.cwd(), options)
     except RunLoadError as error:
-        raise _usage_error(LOAD_MESSAGES.get(error.code, "This run.json cannot be read.")) from None
+        raise _usage_error(_run_load_message(error)) from None
     except IssueExportError as error:
         raise _usage_error(
             ISSUE_MESSAGES.get(error.code, "The issues could not be exported.")
@@ -1577,6 +1586,9 @@ SARIF_MESSAGES: dict[str, str] = {
     "ci_projection_invalid": "This run cannot produce the CI summary that SARIF is built from.",
     "ci_too_many_findings": "This run has more findings than SARIF holds; nothing was written.",
     "sarif_profile_invalid": "The SARIF document was inconsistent; nothing was written.",
+    "sarif_profile_unsupported": (
+        "The SARIF document carries a Gazua profile this Gazua does not read; nothing was written."
+    ),
     "sarif_too_many_results": "The SARIF file would exceed 10000 results; nothing was written.",
     "sarif_too_large": "The SARIF file would exceed 32 MiB; nothing was written.",
     "ci_path_refused": "--output must be a regular file inside this folder, through no link.",
@@ -1656,7 +1668,7 @@ def sarif_command(
         target = _sarif_output(root, output)
         write_checked(target, text, validate_sarif)
     except RunLoadError as error:
-        raise _usage_error(LOAD_MESSAGES.get(error.code, "This run.json cannot be read.")) from None
+        raise _usage_error(_run_load_message(error)) from None
     except (ProjectionError, SarifProfileError, CiStorageError) as error:
         raise _usage_error(
             SARIF_MESSAGES.get(error.code, "The SARIF file could not be written.")

@@ -15,10 +15,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from gazua.catalog.models import Language, Mode
 from gazua.config.models import SCHEMA_DIALECT
+from gazua.formats import BASELINE_VERSION, FORMATS
 from gazua.runtime.run_models import GazuaId, UtcTimestamp
 
-BASELINE_SCHEMA_FILE: Final = "baseline-v1.schema.json"
-BASELINE_SCHEMA_VERSION: Final = 1
+BASELINE_SCHEMA_FILE: Final = FORMATS["baseline"].schema_files[BASELINE_VERSION]
+BASELINE_SCHEMA_VERSION: Final = BASELINE_VERSION
 BASELINE_FILE: Final = "gazua-baseline.json"
 VERIFY_REPETITIONS: Final = 20
 MAX_ENTRIES: Final = 10_000

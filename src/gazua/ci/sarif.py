@@ -8,7 +8,7 @@ notifications, never results. The location is the configuration file, with no in
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -29,6 +29,7 @@ from gazua.ci.models import (
     ToolName,
 )
 from gazua.config.models import SCHEMA_DIALECT, Severity
+from gazua.formats import classify_version
 
 SARIF_SCHEMA_URI: Final = "https://json.schemastore.org/sarif-2.1.0.json"
 INFORMATION_URI: Final = "https://github.com/JoaoVictorVM/gazua"
@@ -324,12 +325,60 @@ def sarif_json(log: SarifLog) -> str:
     return text
 
 
+def _mapping(value: object) -> dict[str, Any] | None:
+    return cast("dict[str, Any]", value) if isinstance(value, dict) else None
+
+
+def _items(value: object) -> list[Any]:
+    return cast("list[Any]", value) if isinstance(value, list) else []
+
+
+def _profile_tokens(data: object) -> list[tuple[bool, object]]:
+    """Each place the profile version must appear, as (present, value)."""
+    document = _mapping(data) or {}
+    runs = _items(document.get("runs"))
+    if not runs:
+        return [(False, None)]
+    found: list[tuple[bool, object]] = []
+    for run in runs:
+        fields = _mapping(run) or {}
+        invocations = _items(fields.get("invocations")) or [None]
+        holders = [fields.get("properties")] + [
+            (_mapping(item) or {}).get("properties") for item in invocations
+        ]
+        for holder in holders:
+            properties = _mapping(holder) or {}
+            found.append(("gazuaProfile" in properties, properties.get("gazuaProfile")))
+    return found
+
+
+def check_profile_version(data: object) -> None:
+    """Refuses a document whose Gazua profile is not the one this Gazua reads.
+
+    The profile is read from the run and from its invocation; both must carry a supported
+    ``gazua-sarif-vN``. A well formed other version is ``sarif_profile_unsupported``; it is
+    never validated against the current profile.
+    """
+    statuses = {
+        classify_version("sarif", value, present=present)
+        for present, value in _profile_tokens(data)
+    }
+    if "unsupported" in statuses:
+        raise SarifProfileError("sarif_profile_unsupported")
+    if not statuses <= {"current", "adapted"}:
+        raise SarifProfileError("sarif_profile_invalid")
+
+
 def validate_sarif(text: str) -> SarifLog:
     """The profile document parsed from JSON text, or ``SarifProfileError``."""
     try:
         data: Any = json.loads(text)
+    except ValueError:
+        raise SarifProfileError from None
+    check_profile_version(data)
+    try:
         return SarifLog.model_validate(data, strict=False)
-    except (ValueError, ValidationError):
+    except ValidationError:
         raise SarifProfileError from None
 
 

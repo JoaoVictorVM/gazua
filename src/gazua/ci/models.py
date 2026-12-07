@@ -14,11 +14,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from gazua.catalog.models import Damage, Mode
 from gazua.config.models import SCHEMA_DIALECT, Severity
+from gazua.formats import (
+    CI_SUMMARY_VERSION,
+    FORMATS,
+    PR_COMMENT_VERSION,
+    SARIF_PROFILE_VERSION,
+)
 
-CI_SUMMARY_SCHEMA_FILE: Final = "ci-summary-v1.schema.json"
-PR_COMMENT_SCHEMA_FILE: Final = "pr-comment-v1.schema.json"
-SARIF_PROFILE_SCHEMA_FILE: Final = "gazua-sarif-v1.schema.json"
-SARIF_PROFILE: Final = "gazua-sarif-v1"
+CI_SUMMARY_SCHEMA_FILE: Final = FORMATS["ci_summary"].schema_files[CI_SUMMARY_VERSION]
+PR_COMMENT_SCHEMA_FILE: Final = FORMATS["pr_comment"].schema_files[PR_COMMENT_VERSION]
+SARIF_PROFILE_SCHEMA_FILE: Final = FORMATS["sarif"].schema_files[SARIF_PROFILE_VERSION]
+SARIF_PROFILE: Final = SARIF_PROFILE_VERSION
 # The revision of the Action's contract with this module; action.yml declares the one it needs.
 ACTION_CONTRACT: Final = 1
 COMMENT_MARKER: Final = "<!-- gazua-ci-comment:v1 -->"

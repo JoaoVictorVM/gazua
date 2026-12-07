@@ -637,6 +637,7 @@ def test_report_assets_schema_and_guide_are_distributed(
     script = copy / ".github/scripts/generate_report_schema.py"
     script.parent.mkdir(parents=True)
     shutil.copy(project_root / ".github/scripts/generate_report_schema.py", script)
+    shutil.copy(project_root / ".github/scripts/schema_files.py", script.parent)
     for generated_name in RUN_SCHEMAS:
         (schemas / generated_name).unlink()
     earlier = {path.name: path.read_bytes() for path in schemas.iterdir()}
@@ -741,3 +742,57 @@ def test_agent_guide_and_schemas_ship(
     result = run_isolated([python, "-c", probe], cwd=workdir)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "ok"
+
+
+def test_all_supported_schemas_ship_in_wheel_and_sdist(
+    distributions: Path, tmp_path: Path, run_isolated
+) -> None:
+    from gazua.formats import FORMATS, frozen_schema_files
+
+    wheel_files = wheel_entries(wheel_in(distributions))
+    sdist_files = sdist_entries(sdist_in(distributions))
+    assert len(frozen_schema_files()) == 12
+    for name in frozen_schema_files():
+        checkout = (Path(__file__).resolve().parents[2] / "src/gazua/schemas" / name).read_bytes()
+        assert wheel_files[f"gazua/schemas/{name}"].replace(b"\r\n", b"\n") == checkout.replace(
+            b"\r\n", b"\n"
+        )
+        assert sdist_files[f"src/gazua/schemas/{name}"] == wheel_files[f"gazua/schemas/{name}"]
+    assert "gazua/formats.py" in wheel_files
+    assert "docs/formats.md" in sdist_files
+
+    environment = tmp_path / "environment"
+    created = run_isolated(["uv", "venv", "--python", sys.executable, environment], cwd=tmp_path)
+    assert created.returncode == 0, created.stderr
+    python = interpreter_of(environment)
+    installed = run_isolated(
+        ["uv", "pip", "install", "--python", python, wheel_in(distributions)], cwd=tmp_path
+    )
+    assert installed.returncode == 0, installed.stderr
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    probe = "\n".join(
+        [
+            "import json",
+            "from importlib.resources import files",
+            "from gazua.formats import FORMATS, classify_version",
+            "count = 0",
+            "for descriptor in FORMATS.values():",
+            "    for version, name in descriptor.schema_files.items():",
+            "        schema = json.loads(files('gazua').joinpath('schemas', name).read_text())",
+            "        assert schema['$id'].endswith('/' + name), name",
+            "        assert classify_version(descriptor.name, version) in ('current', 'adapted')",
+            "        count += 1",
+            "from gazua.reports.storage import RunLoadError, parse_run_document",
+            "try:",
+            "    parse_run_document(json.dumps({'schema_version': 7}).encode())",
+            "except RunLoadError as error:",
+            "    assert error.status == 'unsupported'",
+            "print(count)",
+        ]
+    )
+    result = run_isolated([python, "-c", probe], cwd=workdir)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == str(sum(len(item.schema_files) for item in FORMATS.values()))
+    assert list(workdir.iterdir()) == []

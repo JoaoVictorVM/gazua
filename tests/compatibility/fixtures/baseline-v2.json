@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "gazua_version": "1.0.0",
+  "revision": 1,
+  "entries": [
+    {
+      "id": "finding-c7d4dc5508d866b42fa9b847599cb43524ab966a33ebdfbf2029b54ebe200cb1",
+      "mode": "tools",
+      "status": "open",
+      "scenarios": [
+        {
+          "scenario_digest": "5aefcab4cef346b5993f71b9eac44cbcfd0b31bf4fd917d30f0defe4bda6146b",
+          "language": "en"
+        },
+        {
+          "scenario_digest": "d22d03e6897de76781f0689cf36c7ae42179c42d0f52c0d9fcbff4043b598ede",
+          "language": "en"
+        }
+      ],
+      "verification": null
+    }
+  ]
+}

@@ -124,6 +124,10 @@ Gazua runs against real open source agents, only where their license and project
 No agent is listed yet. A case appears here only after its maintainers received the full report privately and a fix shipped or the disclosure window ended, and after a person approved the exact public text. Cases still in progress are not listed or counted. See [the protocol](validation/README.md).
 <!-- gazua-real-world:end -->
 
+## Stable formats
+
+`gazua.yaml`, attack molds, `run.json`, the baseline and the SARIF profile carry their own version and a published JSON Schema in [`src/gazua/schemas/`](src/gazua/schemas/), shipped inside the package. A file from an older supported version is read and adapted in memory without being rewritten, and an unsupported one is refused with a migration message; the same inputs give the same results across minor versions. The versions each Gazua reads, the schemas and the migrations are in [the stable formats guide](docs/formats.md).
+
 ## Verifying a release
 
 Each release publishes build provenance and an SPDX 2.3 SBOM for the wheel, the sdist, the npm tarball and the demo image, attested with GitHub's OIDC identity. `SHA256SUMS` and the SBOMs are attached to the GitHub Release. See [verifying a release](docs/releasing.md#verifying-a-release).

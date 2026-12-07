@@ -158,3 +158,132 @@ def test_unknown_version_has_migration_diagnostic() -> None:
     with pytest.raises(RunLoadError) as boolean:
         parse_run_document(json.dumps(data).encode())
     assert boolean.value.code == "run_schema_version_unsupported"
+
+
+def downgraded(version: int, current: RunDocument | None = None) -> dict[str, Any]:
+    """The current factory document written as an older supported version would have it."""
+    data = json.loads(document_json(current or document()))
+    dropped = {5: ("typescript",), 4: ("typescript", "http"), 3: ("typescript", "http", "mcp")}
+    for name in dropped[version]:
+        data.pop(name)
+    if version == 3:
+        data.pop("target_adapter")
+    data["schema_version"] = version
+    return data
+
+
+def semantics(adapted: RunDocument) -> dict[str, Any]:
+    return {
+        "scenarios": [
+            (item.attack_key, item.mold_id, item.tool_name) for item in adapted.scenarios
+        ],
+        "findings": [
+            (item.id, item.severity, item.damage, item.gated, item.scenarios, item.proof_ids)
+            for item in adapted.findings
+        ],
+        "proofs": [item.id for item in adapted.proofs],
+        "verdicts": adapted.verdicts.model_dump(mode="json"),
+        "exit": adapted.report_exit_code,
+    }
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6])
+def test_all_supported_runs_adapt_to_current_semantics(version: int) -> None:
+    from gazua.formats import FORMATS
+    from gazua.reports import legacy_v3, legacy_v4, legacy_v5
+
+    assert version in FORMATS["run"].supported
+    current = document()
+    if version in (1, 2):
+        content = (EXAMPLE if version == 1 else EXAMPLE_V2).read_bytes()
+        original = json.loads(content)
+    else:
+        original = (
+            downgraded(version, current) if version < 6 else json.loads(document_json(current))
+        )
+        builders = {
+            3: legacy_v3.build_run_v3_json_schema,
+            4: legacy_v4.build_run_v4_json_schema,
+            5: legacy_v5.build_run_v5_json_schema,
+            6: build_run_json_schema,
+        }
+        jsonschema.validate(original, builders[version]())
+        content = json.dumps(original).encode("utf-8")
+    before = bytes(content)
+
+    adapted = parse_run_document(content)
+    again = parse_run_document(content)
+
+    assert content == before
+    assert adapted == again
+    assert adapted.schema_version == 6
+    assert [item.attack_key for item in adapted.scenarios] == [
+        item["attack_key"] for item in original["scenarios"]
+    ]
+    assert [item.id for item in adapted.findings] == [item["id"] for item in original["findings"]]
+    assert adapted.report_exit_code == original["report_exit_code"]
+    if version >= 3:
+        assert semantics(adapted) == semantics(current)
+    jsonschema.validate(json.loads(document_json(adapted)), build_run_json_schema())
+
+
+@pytest.mark.parametrize(
+    ("version", "status"),
+    [(7, "unsupported"), (99, "unsupported"), (0, "invalid"), ("6", "invalid"), (None, "missing")],
+)
+def test_unknown_run_version_is_not_rewritten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: object, status: str
+) -> None:
+    from gazua.reports import legacy, legacy_v2, legacy_v3, legacy_v4, legacy_v5
+    from gazua.reports.storage import load_run_document
+
+    def forbidden(*_: object, **__: object) -> None:
+        raise AssertionError("no model or adapter may run for a refused version")
+
+    for module in (legacy, legacy_v2, legacy_v3, legacy_v4, legacy_v5):
+        monkeypatch.setattr(module, "adapt", forbidden)
+    monkeypatch.setattr(RunDocument, "model_validate_json", forbidden)
+    data = json.loads(document_json(document()))
+    if version is None:
+        data.pop("schema_version")
+    else:
+        data["schema_version"] = version
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+
+    with pytest.raises(RunLoadError) as caught:
+        load_run_document(path)
+
+    assert caught.value.code == "run_schema_version_unsupported"
+    assert caught.value.status == status
+    assert caught.value.category == f"format_version_{status}"
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_adapter_failure_is_operational_and_never_a_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    from gazua.reports import legacy
+
+    def broken(_: object) -> RunDocument:
+        raise ValueError("cannot adapt")
+
+    monkeypatch.setattr(legacy, "adapt", broken)
+
+    with pytest.raises(RunLoadError) as caught:
+        parse_run_document(EXAMPLE.read_bytes())
+
+    assert caught.value.code == "run_adapter_failed"
+    assert caught.value.category == "format_adapter_failed"
+    assert caught.value.status is None
+
+
+def test_invalid_document_of_a_supported_version_keeps_its_code() -> None:
+    data = downgraded(4)
+    data["unexpected"] = True
+
+    with pytest.raises(RunLoadError) as caught:
+        parse_run_document(json.dumps(data).encode("utf-8"))
+
+    assert caught.value.code == "run_file_invalid"
+    assert caught.value.category == "format_document_invalid"

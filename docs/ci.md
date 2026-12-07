@@ -170,7 +170,7 @@ Each file is written to a temporary name, checked and then moved into place. `ga
 
 ## Versions
 
-`ci-summary-v1`, `pr-comment-v1` and `gazua-sarif-v1` are the first published versions; their schemas are in `src/gazua/schemas/`. A new field never enters a v1 document: an incompatible change gets a new version. The SARIF file keeps `version` 2.1.0 and states its profile in `runs[].properties.gazuaProfile`. The Action declares the contract revision it needs and stops if the installed Gazua does not know it. These formats are not frozen yet; a later release will set their long-term compatibility rules.
+`ci-summary-v1`, `pr-comment-v1` and `gazua-sarif-v1` are frozen; their schemas are in `src/gazua/schemas/` and follow [the stable formats policy](formats.md). A new field never enters a v1 document: a change gets a new version. The SARIF file keeps `version` 2.1.0 and states its profile in both `runs[].properties.gazuaProfile` and `runs[].invocations[].properties.gazuaProfile`; a document with another profile is refused with `sarif_profile_unsupported`, as described in [the SARIF profile migrations](formats.md#sarif-profile). The Action declares the contract revision it needs and stops if the installed Gazua does not know it.
 
 ## Errors
 
@@ -188,5 +188,6 @@ Each file is written to a temporary name, checked and then moved into place. `ga
 | `ci_sarif_upload_failed` | The SARIF upload failed; the gate is kept |
 | `ci_evidence_upload_failed` | Requested evidence was not uploaded; exit 2 |
 | `sarif_profile_invalid` | The SARIF file could not be built; nothing was uploaded |
+| `sarif_profile_unsupported` | The SARIF document carries a Gazua profile this Gazua does not read; nothing was written |
 
 No message ever repeats an API response, a URL, a token or text from the event payload.

@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING, Any, Final, cast
 from pydantic import TypeAdapter, ValidationError
 
 from gazua.baseline.models import (
-    BASELINE_SCHEMA_VERSION,
     MAX_ENTRIES,
     MAX_SCENARIO_REFERENCES,
     BaselineDocument,
@@ -32,6 +31,7 @@ from gazua.baseline.models import (
     ordered_references,
     scenario_digest,
 )
+from gazua.formats import VersionStatus, classify_version, version_message
 
 if TYPE_CHECKING:
     from gazua.reports.models import RunDocument, Scenario
@@ -45,10 +45,7 @@ MESSAGES: Final = {
     "baseline_invalid": (
         "The baseline is not valid; it was not used as empty. Restore it from version control."
     ),
-    "baseline_version_unsupported": (
-        "The baseline uses a format version this Gazua cannot read. Install a Gazua that reads "
-        "it, or follow the documented migration when one exists."
-    ),
+    "baseline_version_unsupported": version_message("baseline", "unsupported"),
     "baseline_limit_exceeded": (
         "The baseline exceeds the size, depth or entry limits; it was not used."
     ),
@@ -70,13 +67,18 @@ MESSAGES: Final = {
 class BaselineError(Exception):
     """A baseline problem. ``code`` and ``field`` are safe to print; no value is attached."""
 
-    def __init__(self, code: str, field: str | None = None) -> None:
+    def __init__(
+        self, code: str, field: str | None = None, status: VersionStatus | None = None
+    ) -> None:
         self.code = code
         self.field = field
+        self.status: VersionStatus | None = status
         super().__init__(code)
 
     @property
     def message(self) -> str:
+        if self.status is not None:
+            return version_message("baseline", self.status)
         return MESSAGES.get(self.code, "The baseline cannot be used.")
 
 
@@ -197,11 +199,15 @@ def parse_baseline(content: bytes) -> BaselineDocument:
     if not isinstance(data, dict):
         raise BaselineError("baseline_invalid", "document")
     document = cast("dict[str, Any]", data)
-    version: object = document.get("schema_version")
-    if type(version) is not int:
-        raise BaselineError("baseline_invalid", "schema_version")
-    if version != BASELINE_SCHEMA_VERSION:
-        raise BaselineError("baseline_version_unsupported", "schema_version")
+    # The public codes stay: a missing or malformed version is ``baseline_invalid`` and a well
+    # formed unknown one is ``baseline_version_unsupported``. Neither is ever read as empty.
+    status = classify_version(
+        "baseline", document.get("schema_version"), present="schema_version" in document
+    )
+    if status == "unsupported":
+        raise BaselineError("baseline_version_unsupported", "schema_version", status)
+    if status not in ("current", "adapted"):
+        raise BaselineError("baseline_invalid", "schema_version", status)
     _cardinality(document)
     try:
         return BaselineDocument.model_validate(document)

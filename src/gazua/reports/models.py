@@ -23,6 +23,7 @@ from gazua.baseline.models import (
 )
 from gazua.catalog.models import DAMAGES, Damage, Entry, Language, Mode, Technique
 from gazua.config.models import SCHEMA_DIALECT, Severity
+from gazua.formats import FORMATS, RUN_READS, RUN_VERSION
 from gazua.modes.agent_models import LegitimateUse
 from gazua.reports.guide_models import FixGuide
 from gazua.runtime.run_models import GazuaId, NonEmptyText, RunSummary, UtcTimestamp
@@ -32,9 +33,9 @@ from gazua.verdicts.models import AttackKey, ProofCondition, VerdictSummary
 if TYPE_CHECKING:
     from gazua.reports import legacy, legacy_v2, legacy_v3, legacy_v4, legacy_v5
 
-RUN_SCHEMA_FILE = "run-v6.schema.json"
-RUN_SCHEMA_VERSION = 6
-SUPPORTED_RUN_SCHEMA_VERSIONS = (1, 2, 3, 4, 5, 6)
+RUN_SCHEMA_VERSION = RUN_VERSION
+RUN_SCHEMA_FILE = FORMATS["run"].schema_files[RUN_VERSION]
+SUPPORTED_RUN_SCHEMA_VERSIONS = RUN_READS
 PRESENTATION_VERSION = 2
 _SCHEMA_BASE = "https://raw.githubusercontent.com/JoaoVictorVM/gazua/main/src/gazua/schemas/"
 SEVERITY_ORDER: dict[Severity, int] = {"critical": 0, "high": 1, "medium": 2, "low": 3}

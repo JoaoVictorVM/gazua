@@ -45,7 +45,7 @@ The command prints how many findings were accepted, preserved and reopened. Comm
 
 Only opaque identifiers: the finding id, its mode and state, and each covered scenario as the SHA-256 of its attack key with the language it ran in. No attack text, payload, conversation, fixture, canary, tool argument, evidence path, reproduction command or free text is stored. A closed entry carries a receipt: the verification's run id, its date, `"repetitions": 20` and the same scenarios. The receipt guards against accidental closure; it is not a signature, and anyone who can edit the repository can edit the file.
 
-The JSON Schema is [`src/gazua/schemas/baseline-v1.schema.json`](../src/gazua/schemas/baseline-v1.schema.json). Compatibility follows `schema_version`, not the Gazua version that wrote the file: a baseline written by another Gazua with the same schema version is read as it is. An unknown schema version is refused with `baseline_version_unsupported`; install a Gazua that reads it, or follow the migration documented for that version when one exists.
+The JSON Schema is [`src/gazua/schemas/baseline-v1.schema.json`](../src/gazua/schemas/baseline-v1.schema.json). Compatibility follows `schema_version`, not the Gazua version that wrote the file: a baseline written by another Gazua with the same schema version is read as it is. An unknown schema version is refused with `baseline_version_unsupported`, and a missing or malformed one with `baseline_invalid`; the message lists the versions this Gazua reads and links to [the baseline migrations](formats.md#baseline). Neither is ever read as an empty baseline.
 
 ## Comparing a run
 
@@ -67,7 +67,7 @@ A missing default file means no baseline. A file that exists but cannot be read 
 |---|---|
 | `baseline_missing` | `--baseline` or `gazua verify` named a file that does not exist |
 | `baseline_invalid` | Not valid JSON, duplicate keys, NaN or Infinity, extra fields or broken rules |
-| `baseline_version_unsupported` | Another schema version |
+| `baseline_version_unsupported` | Another integer schema version; see [stable formats](formats.md#baseline) |
 | `baseline_limit_exceeded` | More than 8 MiB, deeper than 16 levels, more than 10,000 entries or 100,000 scenarios |
 | `baseline_path_invalid` | A link, a folder, a path outside the project, under `.gazua/` or the configuration file |
 | `baseline_conflict` | The file changed while the command ran; nothing was overwritten |
@@ -75,7 +75,7 @@ A missing default file means no baseline. A file that exists but cannot be read 
 
 Errors name the code and the field, never the rejected content.
 
-The report keeps a snapshot of the comparison: the baseline's revision and digest and the state of each finding. `gazua report --from` rebuilds it from that snapshot alone, even if the baseline changed or was removed. `run.json` is written with `schema_version` 4, which adds the target adapter and MCP provenance; documents with schema version 3 keep their fix guide, documents with schema version 2 keep their comparison and verification when read, and documents with schema version 1 are still read and rebuilt, with no comparison. Every schema is published in `src/gazua/schemas/`.
+The report keeps a snapshot of the comparison: the baseline's revision and digest and the state of each finding. `gazua report --from` rebuilds it from that snapshot alone, even if the baseline changed or was removed. `run.json` is written with `schema_version` 6; documents with schema version 3 to 5 keep their fix guide, comparison and verification, documents with schema version 2 keep their comparison and verification when read, and documents with schema version 1 are still read and rebuilt, with no comparison. Every schema is published in `src/gazua/schemas/`.
 
 ## Verifying a fix with `gazua verify`
 

@@ -23,13 +23,13 @@ from pydantic_core import ErrorDetails
 
 from gazua.catalog.models import (
     ID_PATTERN,
-    MOLD_SCHEMA_VERSION,
     Mold,
     MoldId,
     Requirement,
 )
 from gazua.config.models import GazuaConfig
 from gazua.diagnostics import ConfigError, Diagnostic, sanitize
+from gazua.formats import STATUS_CODES, classify_version, version_message
 from gazua.yaml_data import (
     FieldPath,
     Position,
@@ -232,15 +232,13 @@ def load_mold_text(text: str, file: str) -> LoadedMold:
         position = source_map.values.get((), Position(1, 1))
         message = "The top level must be a mapping."
         raise MoldError([field_error("invalid_yaml", file, (), position, message)], label)
-    version = data.get("schema_version")
-    if type(version) is not int or version != MOLD_SCHEMA_VERSION:
+    present = "schema_version" in data
+    status = classify_version("mold", data.get("schema_version"), present=present)
+    if status not in ("current", "adapted"):
         path: FieldPath = ("schema_version",)
-        message = (
-            f"Expected schema_version: {MOLD_SCHEMA_VERSION}. "
-            "Another version needs an explicit migration."
-        )
         position = source_map.locate(path)
-        raise MoldError([field_error("unsupported_version", file, path, position, message)], label)
+        message = version_message("mold", status)
+        raise MoldError([field_error(STATUS_CODES[status], file, path, position, message)], label)
     try:
         mold = Mold.model_validate(data, strict=True)
     except ValidationError as error:

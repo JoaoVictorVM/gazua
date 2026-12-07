@@ -1,11 +1,16 @@
-"""Writes the public JSON Schema from the configuration models."""
+"""Writes the public JSON Schema from the configuration models, never over a frozen one.
 
+With ``--check`` it writes nothing and exits 1 when the published schema differs.
+"""
+
+import sys
 from pathlib import Path
+
+from schema_files import publish
 
 from gazua.config.models import render_json_schema
 
-SCHEMA_PATH = Path(__file__).resolve().parents[2] / "src/gazua/schemas/config-v1.schema.json"
+SCHEMAS = Path(__file__).resolve().parents[2] / "src/gazua/schemas"
 
 if __name__ == "__main__":
-    SCHEMA_PATH.parent.mkdir(parents=True, exist_ok=True)
-    SCHEMA_PATH.write_text(render_json_schema(), encoding="utf-8", newline="\n")
+    sys.exit(publish(SCHEMAS, {"config-v1.schema.json": render_json_schema()}, sys.argv[1:]))

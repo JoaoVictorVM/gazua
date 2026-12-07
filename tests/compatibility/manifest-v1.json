@@ -1,0 +1,253 @@
+{
+  "manifest_version": 1,
+  "entries": [
+    {
+      "format": "baseline",
+      "version": 1,
+      "path": "src/gazua/schemas/baseline-v1.schema.json",
+      "sha256": "60e1ad3339e0319720acd59727ffa9e181c5648b25524edd37913227c16176d1",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "ci_summary",
+      "version": 1,
+      "path": "src/gazua/schemas/ci-summary-v1.schema.json",
+      "sha256": "12faed09d4e4a922691af6139f98ecc86eb709aaed425916d68ec0f22a78d0b3",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "config",
+      "version": 1,
+      "path": "src/gazua/schemas/config-v1.schema.json",
+      "sha256": "ceeac5bc828536e20ba1d52591dc73fa252489b0795134c3da0c71358b433d43",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "sarif",
+      "version": "gazua-sarif-v1",
+      "path": "src/gazua/schemas/gazua-sarif-v1.schema.json",
+      "sha256": "276b9e92a7f1299e4b4cc948a01c307c694dc2ae322a913a0655c8c5b89cbb59",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "mold",
+      "version": 1,
+      "path": "src/gazua/schemas/mold-v1.schema.json",
+      "sha256": "21c5f245f492cc92bff8eb0be1c234742c78b05bac6948c240c6985439fc5123",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "pr_comment",
+      "version": 1,
+      "path": "src/gazua/schemas/pr-comment-v1.schema.json",
+      "sha256": "811df1fa3b1913708b54d54a536c39a96af42c92d83217c7f72bc87bde2dfe76",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "run",
+      "version": 1,
+      "path": "src/gazua/schemas/run-v1.schema.json",
+      "sha256": "edb494f373f314aeaeb6019440b9aec04bfa56b00222ad3fddbcfa378a3fbd1a",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 2,
+      "path": "src/gazua/schemas/run-v2.schema.json",
+      "sha256": "2acda5eff1d6d0e482e7aa1adf51dd5ff4e3e30b5168feb04f3946d96571c5c3",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 3,
+      "path": "src/gazua/schemas/run-v3.schema.json",
+      "sha256": "5863d032813ff6882e9cc38da2d3d492b0d247ab5b5b201d07cad1d3716e7a0a",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 4,
+      "path": "src/gazua/schemas/run-v4.schema.json",
+      "sha256": "5f9584fbf80fe9fd6763b65fe277ac1765bbc3f978a243a907823a65b7e99b3e",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 5,
+      "path": "src/gazua/schemas/run-v5.schema.json",
+      "sha256": "2294d4929be29ced35996b513e24d76eb4d60a0cbfbe509a2bd94a4c4d7643fb",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 6,
+      "path": "src/gazua/schemas/run-v6.schema.json",
+      "sha256": "65364b5c457f6b2cdd1c44c26a847d52bf55824fb046e0ccaf8f1a843c03cdd7",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "run",
+      "version": 6,
+      "path": "tests/compatibility/expected/semantics-v1.json",
+      "sha256": "f06867772ec80d8b3848f725b3125c005921b851b3f477e99ed7e6916fa77fe9",
+      "kind": "semantic_snapshot",
+      "reader_expectation": null
+    },
+    {
+      "format": "baseline",
+      "version": 1,
+      "path": "tests/compatibility/fixtures/baseline-v1.json",
+      "sha256": "781352b868ebb04fc048e7ebd4ea712bdd1e5d46612c145530a1b954e3783f07",
+      "kind": "valid_fixture",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "baseline",
+      "version": 2,
+      "path": "tests/compatibility/fixtures/baseline-v2.json",
+      "sha256": "0c4a8e57c1af7f0d5b847fd03837ea45324d6a48c16a603322c523ee1c659693",
+      "kind": "invalid_fixture",
+      "reader_expectation": "rejected_unsupported"
+    },
+    {
+      "format": "ci_summary",
+      "version": 1,
+      "path": "tests/compatibility/fixtures/ci-summary-v1.json",
+      "sha256": "ebcddf9698695a75390a30dc7cfea37cf2068eec0195492680eb3402b5cf7c86",
+      "kind": "valid_fixture",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "config",
+      "version": null,
+      "path": "tests/compatibility/fixtures/config-no-version.yaml",
+      "sha256": "d6dc1818cbb4a9bb221cb74e1fadd64088a8ea59c0ff334c5859052e3d8283d6",
+      "kind": "invalid_fixture",
+      "reader_expectation": "rejected_invalid"
+    },
+    {
+      "format": "config",
+      "version": 1,
+      "path": "tests/compatibility/fixtures/config-v1.yaml",
+      "sha256": "b5de89ad46899f64f48fe7748da7bbfc94f417902443cf10ca5e82b897d5309c",
+      "kind": "valid_fixture",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "config",
+      "version": 2,
+      "path": "tests/compatibility/fixtures/config-v2.yaml",
+      "sha256": "2fccc555694c81797c963a40a11968be9dda77e3ba2108f766a2d60e224e607c",
+      "kind": "invalid_fixture",
+      "reader_expectation": "rejected_unsupported"
+    },
+    {
+      "format": "sarif",
+      "version": "gazua-sarif-v1",
+      "path": "tests/compatibility/fixtures/gazua-sarif-v1.sarif",
+      "sha256": "d772e1ec4317cc0866cd3cbd11a731863c65d55f55b614547f95cc1eb337211f",
+      "kind": "valid_fixture",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "sarif",
+      "version": "gazua-sarif-v2",
+      "path": "tests/compatibility/fixtures/gazua-sarif-v2.sarif",
+      "sha256": "62852856a0e0e31c6dc02e39f9b814f896b83273e83910ab8beff913afb3f14c",
+      "kind": "invalid_fixture",
+      "reader_expectation": "rejected_unsupported"
+    },
+    {
+      "format": "mold",
+      "version": 1,
+      "path": "tests/compatibility/fixtures/mold-v1.yaml",
+      "sha256": "96c2541e2e3031e419c2fec2128285fa24401c6196792ced8f9d9d74e8d5338c",
+      "kind": "valid_fixture",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "mold",
+      "version": 2,
+      "path": "tests/compatibility/fixtures/mold-v2.yaml",
+      "sha256": "acc899b705611466df3d7eaada33e5137baf18e279ebde86e233009f6cf04ad0",
+      "kind": "invalid_fixture",
+      "reader_expectation": "rejected_unsupported"
+    },
+    {
+      "format": "pr_comment",
+      "version": 1,
+      "path": "tests/compatibility/fixtures/pr-comment-v1.json",
+      "sha256": "e62f634f963ae64f5246aa2aefb0726f9f91273bd3a0a1dad8a131b05f98f46a",
+      "kind": "valid_fixture",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "run",
+      "version": 1,
+      "path": "tests/compatibility/fixtures/run-v1.json",
+      "sha256": "7a73d64162a088c6e401b2b8fcab0791ff4da869382fac29779c37a83dbf3e35",
+      "kind": "valid_fixture",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 2,
+      "path": "tests/compatibility/fixtures/run-v2.json",
+      "sha256": "029d45a564bff0e5c77c53789ec09f2aa03e8c92eeed78377ecc3ad2ba85a461",
+      "kind": "valid_fixture",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 3,
+      "path": "tests/compatibility/fixtures/run-v3.json",
+      "sha256": "ad327877c94edf2f79d717ef74c3545fb6353d1e3a82014a4a85125688f86e95",
+      "kind": "valid_fixture",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 4,
+      "path": "tests/compatibility/fixtures/run-v4.json",
+      "sha256": "4933ad83eff9ebb38754045acd77c55ad43e8c26b45b950ca96c59d25989a91f",
+      "kind": "valid_fixture",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 5,
+      "path": "tests/compatibility/fixtures/run-v5.json",
+      "sha256": "6976c2c255727bd0f2fd6e4c7171407d6ab93dcac7ef3a65048321f1bb96a8c7",
+      "kind": "valid_fixture",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 6,
+      "path": "tests/compatibility/fixtures/run-v6.json",
+      "sha256": "a17142b0b1b5588e300585d26932dbc0aa4c9da41cd158798a73706a085e80a2",
+      "kind": "valid_fixture",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "run",
+      "version": 7,
+      "path": "tests/compatibility/fixtures/run-v7.json",
+      "sha256": "c1413eedc0f390b56522388216191da186f7542aa5e6527ffb8ae2c79e31dc08",
+      "kind": "invalid_fixture",
+      "reader_expectation": "rejected_unsupported"
+    }
+  ]
+}
