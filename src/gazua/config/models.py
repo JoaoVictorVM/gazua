@@ -25,8 +25,9 @@ from gazua.config.references import (
     is_argument_name,
     is_reference,
 )
+from gazua.formats import CONFIG_VERSION
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = CONFIG_VERSION
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_URL = (
     "https://raw.githubusercontent.com/JoaoVictorVM/gazua/main/"

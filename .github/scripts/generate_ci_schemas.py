@@ -1,10 +1,13 @@
-"""Writes the CI summary, pull request comment and SARIF profile JSON Schemas, and nothing else.
+"""Writes the CI summary, pull request comment and SARIF profile JSON Schemas, never over a
+frozen one.
 
 With ``--check`` it writes nothing and exits 1 when a published schema differs.
 """
 
 import sys
 from pathlib import Path
+
+from schema_files import publish
 
 from gazua.ci.models import (
     CI_SUMMARY_SCHEMA_FILE,
@@ -28,16 +31,4 @@ def rendered() -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    if "--check" in sys.argv[1:]:
-        stale = [
-            name
-            for name, content in rendered().items()
-            if not (SCHEMAS / name).is_file()
-            or (SCHEMAS / name).read_text(encoding="utf-8").replace("\r\n", "\n") != content
-        ]
-        for name in stale:
-            print(f"{name} is out of date; run this script without --check.")
-        sys.exit(1 if stale else 0)
-    SCHEMAS.mkdir(parents=True, exist_ok=True)
-    for name, content in rendered().items():
-        (SCHEMAS / name).write_text(content, encoding="utf-8", newline="\n")
+    sys.exit(publish(SCHEMAS, rendered(), sys.argv[1:]))

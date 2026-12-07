@@ -26,8 +26,9 @@ from pydantic_core import PydanticCustomError
 
 from gazua.catalog.safety import exfiltration_url_problem, text_problem
 from gazua.config.models import SCHEMA_DIALECT, Severity
+from gazua.formats import MOLD_VERSION
 
-MOLD_SCHEMA_VERSION = 1
+MOLD_SCHEMA_VERSION = MOLD_VERSION
 MOLD_SCHEMA_URL = (
     "https://raw.githubusercontent.com/JoaoVictorVM/gazua/main/"
     "src/gazua/schemas/mold-v1.schema.json"

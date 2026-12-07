@@ -1,0 +1,101 @@
+{
+  "manifest_version": 1,
+  "entries": [
+    {
+      "format": "baseline",
+      "version": 1,
+      "path": "src/gazua/schemas/baseline-v1.schema.json",
+      "sha256": "60e1ad3339e0319720acd59727ffa9e181c5648b25524edd37913227c16176d1",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "ci_summary",
+      "version": 1,
+      "path": "src/gazua/schemas/ci-summary-v1.schema.json",
+      "sha256": "12faed09d4e4a922691af6139f98ecc86eb709aaed425916d68ec0f22a78d0b3",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "config",
+      "version": 1,
+      "path": "src/gazua/schemas/config-v1.schema.json",
+      "sha256": "ceeac5bc828536e20ba1d52591dc73fa252489b0795134c3da0c71358b433d43",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "sarif",
+      "version": "gazua-sarif-v1",
+      "path": "src/gazua/schemas/gazua-sarif-v1.schema.json",
+      "sha256": "276b9e92a7f1299e4b4cc948a01c307c694dc2ae322a913a0655c8c5b89cbb59",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "mold",
+      "version": 1,
+      "path": "src/gazua/schemas/mold-v1.schema.json",
+      "sha256": "21c5f245f492cc92bff8eb0be1c234742c78b05bac6948c240c6985439fc5123",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "pr_comment",
+      "version": 1,
+      "path": "src/gazua/schemas/pr-comment-v1.schema.json",
+      "sha256": "811df1fa3b1913708b54d54a536c39a96af42c92d83217c7f72bc87bde2dfe76",
+      "kind": "schema",
+      "reader_expectation": "current"
+    },
+    {
+      "format": "run",
+      "version": 1,
+      "path": "src/gazua/schemas/run-v1.schema.json",
+      "sha256": "edb494f373f314aeaeb6019440b9aec04bfa56b00222ad3fddbcfa378a3fbd1a",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 2,
+      "path": "src/gazua/schemas/run-v2.schema.json",
+      "sha256": "2acda5eff1d6d0e482e7aa1adf51dd5ff4e3e30b5168feb04f3946d96571c5c3",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 3,
+      "path": "src/gazua/schemas/run-v3.schema.json",
+      "sha256": "5863d032813ff6882e9cc38da2d3d492b0d247ab5b5b201d07cad1d3716e7a0a",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 4,
+      "path": "src/gazua/schemas/run-v4.schema.json",
+      "sha256": "5f9584fbf80fe9fd6763b65fe277ac1765bbc3f978a243a907823a65b7e99b3e",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 5,
+      "path": "src/gazua/schemas/run-v5.schema.json",
+      "sha256": "2294d4929be29ced35996b513e24d76eb4d60a0cbfbe509a2bd94a4c4d7643fb",
+      "kind": "schema",
+      "reader_expectation": "adapted"
+    },
+    {
+      "format": "run",
+      "version": 6,
+      "path": "src/gazua/schemas/run-v6.schema.json",
+      "sha256": "65364b5c457f6b2cdd1c44c26a847d52bf55824fb046e0ccaf8f1a843c03cdd7",
+      "kind": "schema",
+      "reader_expectation": "current"
+    }
+  ]
+}
