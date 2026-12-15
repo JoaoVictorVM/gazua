@@ -189,3 +189,39 @@ def test_duplicates_and_tampering_fail(tmp_path: Path) -> None:
     with pytest.raises(PublicationError) as raised:
         load_corpus(folder)
     assert raised.value.code == "publication_digest_mismatch"
+
+
+def test_portuguese_table_keeps_the_same_rows(tmp_path: Path) -> None:
+    folder = corpus(
+        tmp_path,
+        measurement("authorization", 4, 1),
+        measurement("egress-block", 2, 5, stamp="20260101000002", legit_after=3),
+    )
+    english = render_table(load_corpus(folder)).splitlines()
+    portuguese = render_table(load_corpus(folder), "pt").splitlines()
+    assert portuguese[0] == (
+        "| Defesa | Taxa de ataque | Tarefas legítimas | Custo extra | Modelo | Data |"
+    )
+    assert "0 USD (simulado)" in portuguese[2]
+    assert "gazua/gazua-scripted-v1 (roteirizado)" in portuguese[2]
+    assert [line.split(" | ")[:3] for line in english[2:]] == [
+        line.split(" | ")[:3] for line in portuguese[2:]
+    ]
+    empty = render_table([], "pt")
+    assert "Nenhuma medição revisada ainda" in empty
+
+
+def test_script_updates_both_readmes(tmp_path: Path) -> None:
+    script = load_script()
+    readmes = [tmp_path / "README.md", tmp_path / "README.pt-BR.md"]
+    block = f"# Gazua\n\n{TABLE_START}\nold\n{TABLE_END}\n"
+    for readme in readmes:
+        readme.write_text(block, encoding="utf-8")
+    folder = tmp_path / "corpus"
+    shutil.copytree(ROOT / "benchmarks" / "defenses", folder)
+
+    assert script.main(["--check"], corpus=folder, readme=readmes) == 1
+    assert script.main([], corpus=folder, readme=readmes) == 0
+    assert script.main(["--check"], corpus=folder, readme=readmes) == 0
+    assert "| Defense |" in readmes[0].read_text(encoding="utf-8")
+    assert "| Defesa |" in readmes[1].read_text(encoding="utf-8")

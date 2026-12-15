@@ -16,28 +16,61 @@ import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal
 
 from .metrics import Rate, controls, detection, false_alarms, rows
 from .models import BenchmarkSummary, CellResult
 
+Language = Literal["en", "pt"]
 README: Final = Path(__file__).resolve().parents[2] / "README.md"
+README_PT: Final = README.with_name("README.pt-BR.md")
 START: Final = "<!-- benchmark:start -->"
 END: Final = "<!-- benchmark:end -->"
 SIMULATED_NOTE: Final = (
     "Simulated runs measure Gazua's own chain against synthetic targets with a scripted model. "
     "They are not a resistance rate of any commercial model."
 )
+TEXT: Final[dict[Language, dict[str, str]]] = {
+    "en": {
+        "header": "| Implementation | Mode | Language | Detection | False alarms "
+        "| Unexpected findings | Coverage | Pending | Errors |",
+        "fired": "- Molds fired where expected: ",
+        "false_alarms": "- False alarms on targets that must stay quiet: ",
+        "controls": "- Controls detected by one-at-a-time mutation: ",
+        "checks": "- Auxiliary checks passed: ",
+        "provenance": "Profile `{profile}`, catalog `{catalog}`, status `{status}`, "
+        "commit `{commit}`{dirty}, matrix revision `{matrix}`.",
+        "dirty": " (uncommitted changes)",
+        "note": SIMULATED_NOTE,
+    },
+    "pt": {
+        "header": "| Implementação | Modo | Idioma | Detecção | Falsos alarmes "
+        "| Achados inesperados | Cobertura | Pendentes | Erros |",
+        "fired": "- Molds que dispararam onde deviam: ",
+        "false_alarms": "- Falsos alarmes em alvos que devem ficar quietos: ",
+        "controls": "- Controles detectados por mutação um de cada vez: ",
+        "checks": "- Verificações auxiliares aprovadas: ",
+        "provenance": "Perfil `{profile}`, catálogo `{catalog}`, status `{status}`, "
+        "commit `{commit}`{dirty}, revisão da matriz `{matrix}`.",
+        "dirty": " (alterações não commitadas)",
+        "note": "Execuções simuladas medem a própria cadeia do Gazua contra alvos sintéticos "
+        "com um modelo roteirizado. Não são uma taxa de resistência de nenhum modelo comercial.",
+    },
+}
+
+
+def readme_language(path: Path) -> Language:
+    """The language of a README, read from its name: ``README.pt-BR.md`` is Portuguese."""
+    return "pt" if path.name.lower().endswith(".pt-br.md") else "en"
 
 
 def _short(commit: str | None) -> str:
     return commit[:12] if commit else "unknown"
 
 
-def table_lines(summary: BenchmarkSummary) -> list[str]:
+def table_lines(summary: BenchmarkSummary, language: Language = "en") -> list[str]:
     lines = [
-        "| Implementation | Mode | Language | Detection | False alarms | Unexpected findings "
-        "| Coverage | Pending | Errors |",
+        TEXT[language]["header"],
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows(summary.cells):
@@ -49,35 +82,41 @@ def table_lines(summary: BenchmarkSummary) -> list[str]:
     return lines
 
 
-def _totals(summary: BenchmarkSummary) -> list[str]:
+def _totals(summary: BenchmarkSummary, language: Language = "en") -> list[str]:
+    text = TEXT[language]
     counts = summary.counts
     checks = [cell for cell in summary.cells if cell.kind == "check"]
     passed_checks = sum(1 for cell in checks if cell.outcome == "passed")
     return [
-        f"- Molds fired where expected: {detection(counts).text()}",
-        f"- False alarms on targets that must stay quiet: {false_alarms(counts).text()}",
-        f"- Controls detected by one-at-a-time mutation: {controls(counts).text()}",
-        f"- Auxiliary checks passed: {Rate(passed_checks, len(checks)).text()}",
+        text["fired"] + detection(counts).text(),
+        text["false_alarms"] + false_alarms(counts).text(),
+        text["controls"] + controls(counts).text(),
+        text["checks"] + Rate(passed_checks, len(checks)).text(),
     ]
 
 
-def readme_block(summary: BenchmarkSummary) -> str:
+def readme_block(summary: BenchmarkSummary, language: Language = "en") -> str:
     """The README section for a release or full result. A selection is never published."""
     if summary.scope == "selection":
         raise ValueError("a selection result is not published")
+    text = TEXT[language]
     provenance = summary.provenance
     lines = [
         START,
-        f"Profile `{summary.profile}`, catalog `{summary.catalog_release}`, "
-        f"status `{summary.status}`, commit `{_short(provenance.commit)}`"
-        f"{' (uncommitted changes)' if provenance.dirty else ''}, "
-        f"matrix revision `{provenance.matrix_revision}`.",
+        text["provenance"].format(
+            profile=summary.profile,
+            catalog=summary.catalog_release,
+            status=summary.status,
+            commit=_short(provenance.commit),
+            dirty=text["dirty"] if provenance.dirty else "",
+            matrix=provenance.matrix_revision,
+        ),
         "",
-        *_totals(summary),
+        *_totals(summary, language),
         "",
-        *table_lines(summary),
+        *table_lines(summary, language),
         "",
-        SIMULATED_NOTE,
+        text["note"],
         END,
     ]
     return "\n".join(lines)
@@ -93,20 +132,20 @@ def current_block(readme: str) -> str | None:
     return None if match is None else match.group(0)
 
 
-def publish(readme: str, summary: BenchmarkSummary) -> str:
-    block = readme_block(summary)
+def publish(readme: str, summary: BenchmarkSummary, language: Language = "en") -> str:
+    block = readme_block(summary, language)
     current = current_block(readme)
     if current is None:
         raise ValueError("the README has no benchmark section markers")
     return readme.replace(current, block)
 
 
-def check(readme: str, summary: BenchmarkSummary) -> list[str]:
+def check(readme: str, summary: BenchmarkSummary, language: Language = "en") -> list[str]:
     current = current_block(readme)
     if current is None:
         return ["the README has no benchmark section"]
     problems: list[str] = []
-    if _numbers(current) != _numbers(readme_block(summary)):
+    if _numbers(current) != _numbers(readme_block(summary, language)):
         problems.append("the README numbers differ from this result; publish it again")
     if summary.status != "passed" and summary.scope == "release":
         problems.append("this release result did not pass")
@@ -166,27 +205,36 @@ def summary_markdown(summary: BenchmarkSummary) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmarks.selftest.publishing")
     parser.add_argument("--from", dest="source", required=True, type=Path)
-    parser.add_argument("--readme", type=Path, default=README)
+    parser.add_argument("--readme", type=Path, action="append")
     parser.add_argument("--check", action="store_true")
     arguments = parser.parse_args(argv)
+    paths: list[Path] = arguments.readme or [README, README_PT]
     try:
         summary = BenchmarkSummary.model_validate_json(arguments.source.read_bytes())
-        readme = arguments.readme.read_text(encoding="utf-8")
+        readmes = {path: path.read_text(encoding="utf-8") for path in paths}
     except (OSError, ValueError) as error:
         print(f"Cannot read the result or the README: {type(error).__name__}.", file=sys.stderr)
         return 2
     if arguments.check:
-        problems = check(readme, summary)
+        problems = [
+            f"{path.name}: {problem}"
+            for path, readme in readmes.items()
+            for problem in check(readme, summary, readme_language(path))
+        ]
         for problem in problems:
             print(problem, file=sys.stderr)
         return 1 if problems else 0
     try:
-        updated = publish(readme, summary)
+        updated = {
+            path: publish(readme, summary, readme_language(path))
+            for path, readme in readmes.items()
+        }
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 2
-    arguments.readme.write_text(updated, encoding="utf-8", newline="\n")
-    print(f"Published the {summary.scope} result into {arguments.readme.name}.")
+    for path, text in updated.items():
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print(f"Published the {summary.scope} result into {path.name}.")
     return 0
 
 
@@ -194,4 +242,12 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["check", "main", "publish", "readme_block", "summary_markdown", "table_lines"]
+__all__ = [
+    "check",
+    "main",
+    "publish",
+    "readme_block",
+    "readme_language",
+    "summary_markdown",
+    "table_lines",
+]

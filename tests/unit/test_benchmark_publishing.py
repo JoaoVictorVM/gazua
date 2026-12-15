@@ -115,3 +115,33 @@ def test_command_writes_and_checks(tmp_path: Any) -> None:
     assert main(["--from", str(source), "--readme", str(readme)]) == 0
     assert main(["--from", str(source), "--readme", str(readme), "--check"]) == 0
     assert main(["--from", str(tmp_path / "missing.json"), "--readme", str(readme)]) == 2
+
+
+def test_portuguese_block_has_the_same_numbers() -> None:
+    english = readme_block(summary())
+    portuguese = readme_block(summary(), "pt")
+    assert "| Implementação | Modo | Idioma | Detecção |" in portuguese
+    assert "Molds que dispararam onde deviam: 100.0% (1/1)" in portuguese
+    assert "Execuções simuladas" in portuguese
+    numbers = [line.split("|")[4:] for line in english.splitlines() if line.startswith("| python")]
+    assert numbers == [
+        line.split("|")[4:] for line in portuguese.splitlines() if line.startswith("| python")
+    ]
+
+
+def test_command_updates_each_readme_in_its_language(tmp_path: Any) -> None:
+    source = tmp_path / "benchmark.json"
+    source.write_text(summary().model_dump_json(), encoding="utf-8")
+    english = tmp_path / "README.md"
+    portuguese = tmp_path / "README.pt-BR.md"
+    for readme in (english, portuguese):
+        readme.write_text(README, encoding="utf-8")
+    both = ["--readme", str(english), "--readme", str(portuguese)]
+
+    assert main(["--from", str(source), *both]) == 0
+    assert "Molds fired where expected" in english.read_text(encoding="utf-8")
+    assert "Molds que dispararam onde deviam" in portuguese.read_text(encoding="utf-8")
+    assert main(["--from", str(source), *both, "--check"]) == 0
+
+    portuguese.write_text(README, encoding="utf-8")
+    assert main(["--from", str(source), *both, "--check"]) == 1
