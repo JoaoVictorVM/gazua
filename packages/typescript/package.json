@@ -8,6 +8,19 @@
     "url": "git+https://github.com/JoaoVictorVM/gazua.git",
     "directory": "packages/typescript"
   },
+  "homepage": "https://github.com/JoaoVictorVM/gazua/blob/main/docs/typescript.md",
+  "bugs": {
+    "url": "https://github.com/JoaoVictorVM/gazua/issues"
+  },
+  "keywords": [
+    "ai-security",
+    "ai-agents",
+    "llm-security",
+    "prompt-injection",
+    "security-testing",
+    "red-teaming",
+    "agent-security"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22"
