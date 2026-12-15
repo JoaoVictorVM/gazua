@@ -5,7 +5,12 @@ import pytest
 
 PUBLIC_DOCUMENTS = (
     "README.md",
+    "README.pt-BR.md",
     "SECURITY.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "CHANGELOG.md",
+    ".github/pull_request_template.md",
     "docs/configuration.md",
     "docs/execution.md",
     "docs/integration.md",
@@ -397,3 +402,55 @@ def test_readme_and_guides_point_to_the_formats_guide(project_root: Path) -> Non
         ("docs/releasing.md", "formats.md"),
     ):
         assert anchor in read(project_root, name), name
+
+
+GENERATED_MARKERS = (
+    "<!-- benchmark:start -->",
+    "<!-- benchmark:end -->",
+    "<!-- gazua-defense-table:start -->",
+    "<!-- gazua-defense-table:end -->",
+    "<!-- gazua-real-world:start -->",
+    "<!-- gazua-real-world:end -->",
+)
+LOCAL_LINK = re.compile(r"\]\(((?!https?://|#)[^)#]+)")
+
+
+def test_readmes_link_to_each_other_and_share_generated_blocks(project_root: Path) -> None:
+    english = read(project_root, "README.md")
+    portuguese = read(project_root, "README.pt-BR.md")
+
+    assert "(README.pt-BR.md)" in english
+    assert "(README.md)" in portuguese
+    for marker in GENERATED_MARKERS:
+        assert english.count(marker) == 1, marker
+        assert portuguese.count(marker) == 1, marker
+
+
+def test_readmes_point_to_the_same_local_files(project_root: Path) -> None:
+    def links(name: str) -> set[str]:
+        found = set(LOCAL_LINK.findall(read(project_root, name)))
+        # The translation alone notes that the guides in docs/ are in English.
+        return found - {"README.md", "README.pt-BR.md", "docs/"}
+
+    assert links("README.md") == links("README.pt-BR.md")
+    for target in links("README.md"):
+        assert (project_root / target).exists(), target
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Outras ferramentas perguntam se o modelo recusou; o Gazua prova se o código impede",
+        "Um usuário abusando da empresa",
+        "Um terceiro abusando do usuário por meio do agente",
+        "O agente errando sozinho",
+        "autorização por escrito para testar",
+        "filtros de abuso",
+        "um piso, não um teto",
+        "os ataques não são adaptativos",
+        "não coleta telemetria",
+        "`gazua.yaml` pode executar código",
+    ],
+)
+def test_portuguese_readme_keeps_positioning_and_limits(project_root: Path, statement: str) -> None:
+    assert statement in read(project_root, "README.pt-BR.md")

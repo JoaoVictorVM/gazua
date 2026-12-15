@@ -179,3 +179,23 @@ def test_public_report_lists_findings_and_not_tested_with_denominators(
     (output / "results" / "draft.json").unlink()
     readme.write_text(README_TEXT, encoding="utf-8")
     assert check(output, readme) == ["realworld_readme_drift"]
+
+
+def test_publishing_updates_each_readme_in_its_language(
+    realworld_runs: dict[str, bytes], public: tuple[Path, Path, Path]
+) -> None:
+    workspace, output, readme = public
+    run = realworld_runs["masked"]
+    published_case(workspace, output, readme, "case-0000d001", "both-agent", "Both Agent", run)
+    portuguese = readme.with_name("README.pt-BR.md")
+    portuguese.write_text(README_TEXT, encoding="utf-8")
+    assert check(output, [readme, portuguese]) == ["realworld_readme_drift"]
+
+    arguments = ["--output", str(output), "--readme", str(readme), "--readme", str(portuguese)]
+    assert cli(workspace, AFTER_WINDOW, "publish", "--case", "case-0000d001", *arguments) == 0
+    assert check(output, [readme, portuguese]) == []
+    lines = portuguese.read_text(encoding="utf-8").splitlines()
+    row = next(line for line in lines if "Both" in line)
+    assert "cenários" in row
+    assert "[relatório](validation/results/both-agent.md)" in row
+    assert "| Agente | Revisão |" in portuguese.read_text(encoding="utf-8")

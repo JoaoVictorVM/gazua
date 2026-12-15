@@ -155,15 +155,19 @@ def command_approve(
     return f"Approved projection {digest[:12]} of {case.case_id}."
 
 
+def _readmes(options: argparse.Namespace) -> list[Path]:
+    return options.readme or [ROOT / "README.md", ROOT / "README.pt-BR.md"]
+
+
 def command_publish(options: argparse.Namespace, now: datetime) -> str:
     folder, case = load_case(options.workspace, options.case)
-    result = publish(folder, case, options.output, options.readme, now)
+    result = publish(folder, case, options.output, _readmes(options), now)
     return f"Published {result.case_id}; review and commit the public files yourself."
 
 
 def command_check(options: argparse.Namespace, now: datetime) -> str:
     del now
-    problems = check(options.output, options.readme)
+    problems = check(options.output, _readmes(options))
     if problems:
         raise RealWorldError("; ".join(problems))
     return "Public validation results match the index and the README."
@@ -220,7 +224,12 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     for name in ("publish", "check"):
         command = with_case(name) if name == "publish" else commands.add_parser(name)
         command.add_argument("--output", type=Path, default=ROOT / "validation")
-        command.add_argument("--readme", type=Path, default=ROOT / "README.md")
+        command.add_argument(
+            "--readme",
+            type=Path,
+            action="append",
+            help="repeat for each README; by default README.md and README.pt-BR.md",
+        )
     return parser.parse_args(arguments)
 
 

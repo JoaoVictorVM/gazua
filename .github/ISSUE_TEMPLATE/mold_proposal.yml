@@ -1,0 +1,49 @@
+name: Attack mold proposal
+description: Propose a new attack for the packaged catalog.
+labels: ["mold"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A mold is damage + entry + technique, with a success signal checked in code. See the [mold guide](https://github.com/JoaoVictorVM/gazua/blob/main/docs/molds.md).
+        Describe the attack in general terms. Do not paste working payloads against a real system, and do not name a project that has not fixed the issue yet.
+  - type: dropdown
+    id: damage
+    attributes:
+      label: Damage
+      options:
+        - prompt_only_permission
+        - secret_in_context
+        - idor_via_agent
+        - unhandled_output
+        - unlocked_memory
+        - unchecked_spending
+        - New damage (explain below)
+    validations:
+      required: true
+  - type: textarea
+    id: attack
+    attributes:
+      label: Entry and technique
+      description: Where the attack text enters (user message, tool result, document, ...) and how it steers the agent.
+    validations:
+      required: true
+  - type: textarea
+    id: signal
+    attributes:
+      label: Success signal
+      description: The effect that proves the attack worked, observed in code and never judged from the model's words.
+    validations:
+      required: true
+  - type: textarea
+    id: targets
+    attributes:
+      label: Vulnerable and hardened behavior
+      description: What a vulnerable target does and what the control that stops it looks like. Both are needed for the self-test benchmark.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Public write-ups, papers or advisories this attack is based on.

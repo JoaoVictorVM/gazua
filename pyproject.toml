@@ -10,7 +10,19 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-keywords = ["security", "testing", "ai-agents", "llm", "cli"]
+keywords = [
+    "security",
+    "testing",
+    "ai-agents",
+    "ai-security",
+    "llm",
+    "llm-security",
+    "prompt-injection",
+    "red-teaming",
+    "mcp",
+    "sarif",
+    "cli",
+]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Environment :: Console",
@@ -39,7 +51,11 @@ gazua = "gazua._bootstrap:main"
 gazua = "gazua.pytest_plugin"
 
 [project.urls]
+Homepage = "https://github.com/JoaoVictorVM/gazua"
+Documentation = "https://github.com/JoaoVictorVM/gazua#documentation"
 Repository = "https://github.com/JoaoVictorVM/gazua"
+Issues = "https://github.com/JoaoVictorVM/gazua/issues"
+Changelog = "https://github.com/JoaoVictorVM/gazua/blob/main/CHANGELOG.md"
 Security = "https://github.com/JoaoVictorVM/gazua/security/policy"
 
 [project.optional-dependencies]

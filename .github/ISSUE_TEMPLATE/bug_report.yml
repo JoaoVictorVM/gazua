@@ -1,0 +1,64 @@
+name: Bug report
+description: Gazua behaved differently from what its documentation says.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security vulnerabilities go through [private reporting](https://github.com/JoaoVictorVM/gazua/security/advisories/new), not here.
+        Remove secrets, keys, credentials, personal data and attack payloads from everything you paste.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, including the full command and its output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened, with a link to the guide that describes it if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest `gazua.yaml`, entrypoint and commands that show the problem.
+      placeholder: |
+        1. gazua init
+        2. gazua run --tools
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Gazua version
+      description: Output of `gazua --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode or integration
+      multiple: true
+      options:
+        - Tools mode
+        - Agent mode
+        - Demo
+        - MCP
+        - HTTP
+        - TypeScript
+        - GitHub Action
+        - pytest plugin
+        - Other
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system and Python version (and Node.js version for TypeScript).
+      placeholder: Ubuntu 24.04, Python 3.11.9
+    validations:
+      required: true

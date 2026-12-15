@@ -1,6 +1,6 @@
 """Validates the reviewed defense corpus and renders the README table from it.
 
-    python .github/scripts/render_defense_table.py            # rewrite the README block
+    python .github/scripts/render_defense_table.py            # rewrite both README blocks
     python .github/scripts/render_defense_table.py --check    # fail on any drift
     python .github/scripts/render_defense_table.py --add PATH/defense.json --commit SHA
 
@@ -12,6 +12,7 @@ is not publishable. The rows themselves are never edited by hand.
 import hashlib
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from gazua.demo.defenses.publication import (
@@ -19,6 +20,7 @@ from gazua.demo.defenses.publication import (
     PublicationManifest,
     check_readme,
     load_corpus,
+    readme_language,
     render_table,
     replace_block,
     sanitized,
@@ -27,7 +29,7 @@ from gazua.demo.defenses.storage import load_measurement
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "benchmarks" / "defenses"
-README = ROOT / "README.md"
+READMES = (ROOT / "README.md", ROOT / "README.pt-BR.md")
 
 
 def add(source: Path, commit: str, corpus: Path = CORPUS) -> Path:
@@ -55,21 +57,28 @@ def add(source: Path, commit: str, corpus: Path = CORPUS) -> Path:
     return target
 
 
-def main(arguments: list[str], corpus: Path = CORPUS, readme: Path = README) -> int:
+def main(
+    arguments: list[str], corpus: Path = CORPUS, readme: Path | Sequence[Path] = READMES
+) -> int:
+    readmes = [readme] if isinstance(readme, Path) else list(readme)
     try:
         if "--add" in arguments:
             source = Path(arguments[arguments.index("--add") + 1])
             commit = arguments[arguments.index("--commit") + 1]
             print(f"Added {add(source, commit, corpus)}")
-        table = render_table(load_corpus(corpus))
-        text = readme.read_text(encoding="utf-8")
+        measurements = load_corpus(corpus)
+        for path in readmes:
+            table = render_table(measurements, readme_language(path))
+            text = path.read_text(encoding="utf-8")
+            if "--check" in arguments:
+                check_readme(text, table)
+            else:
+                # A Windows checkout may hold the README with CRLF; keep it so no other line
+                # changes.
+                newline = "\r\n" if b"\r\n" in path.read_bytes() else "\n"
+                path.write_text(replace_block(text, table), encoding="utf-8", newline=newline)
         if "--check" in arguments:
-            check_readme(text, table)
-            print("The defense table matches the reviewed corpus.")
-        else:
-            # A Windows checkout may hold the README with CRLF; keep it so no other line changes.
-            newline = "\r\n" if b"\r\n" in readme.read_bytes() else "\n"
-            readme.write_text(replace_block(text, table), encoding="utf-8", newline=newline)
+            print("The defense tables match the reviewed corpus.")
     except PublicationError as error:
         print(f"Defense table: {error}", file=sys.stderr)
         return 1

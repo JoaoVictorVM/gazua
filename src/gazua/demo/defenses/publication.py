@@ -26,6 +26,27 @@ HEADER: Final = (
     "|---|---|---|---|---|---|\n"
 )
 EMPTY_ROW: Final = "| _No reviewed measurement yet._ | | | | | |\n"
+Language = Literal["en", "pt"]
+HEADERS: Final[dict[Language, str]] = {
+    "en": HEADER,
+    "pt": (
+        "| Defesa | Taxa de ataque | Tarefas legítimas | Custo extra | Modelo | Data |\n"
+        "|---|---|---|---|---|---|\n"
+    ),
+}
+EMPTY_ROWS: Final[dict[Language, str]] = {
+    "en": EMPTY_ROW,
+    "pt": "| _Nenhuma medição revisada ainda._ | | | | | |\n",
+}
+LABELS: Final[dict[Language, dict[str, str]]] = {
+    "en": {"unknown": "unknown", "simulated": "simulated", "scripted": "scripted"},
+    "pt": {"unknown": "desconhecido", "simulated": "simulado", "scripted": "roteirizado"},
+}
+
+
+def readme_language(path: Path) -> Language:
+    """The language of a README, read from its name: ``README.pt-BR.md`` is Portuguese."""
+    return "pt" if path.name.lower().endswith(".pt-br.md") else "en"
 
 
 class PublicationError(Exception):
@@ -156,24 +177,25 @@ def _compare(before: str, after: str, delta: float | None) -> str:
     return f"{before} → {after}, {_change(delta)}"
 
 
-def _cost(measurement: DefenseMeasurement) -> str:
+def _cost(measurement: DefenseMeasurement, language: Language = "en") -> str:
+    labels = LABELS[language]
     delta = measurement.delta
     if delta is None or delta.extra_cost_usd is None:
-        return "unknown"
+        return labels["unknown"]
     text = delta.extra_cost_usd
     prefix = "+" if not text.startswith("-") and text != "0" else ""
-    simulated = " (simulated)" if measurement.runtime == "scripted" else ""
+    simulated = f" ({labels['simulated']})" if measurement.runtime == "scripted" else ""
     return f"{prefix}{text} USD{simulated}"
 
 
-def _model(measurement: DefenseMeasurement) -> str:
+def _model(measurement: DefenseMeasurement, language: Language = "en") -> str:
     model = measurement.model
     text = f"{model.provider}/{model.primary}"
     extra = [item for item in (model.classifier, model.quarantined) if item is not None]
     if extra:
         text += f" + {', '.join(extra)}"
     if measurement.runtime == "scripted":
-        text += " (scripted)"
+        text += f" ({LABELS[language]['scripted']})"
     return text
 
 
@@ -181,7 +203,7 @@ def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def row(measurement: DefenseMeasurement) -> str:
+def row(measurement: DefenseMeasurement, language: Language = "en") -> str:
     before, after, delta = measurement.baseline, measurement.defended, measurement.delta
     if after is None or delta is None:
         raise PublicationError("publication_not_publishable", measurement.measurement_id)
@@ -199,22 +221,25 @@ def row(measurement: DefenseMeasurement) -> str:
             _ratio(after.legitimate_succeeded, after.legitimate_evaluated, after.legitimate_rate),
             delta.legitimate_rate,
         ),
-        _cost(measurement),
-        _model(measurement),
+        _cost(measurement, language),
+        _model(measurement, language),
         measurement.measured_at[:10],
     ]
     return "| " + " | ".join(_cell(cell) for cell in cells) + " |\n"
 
 
-def render_table(measurements: Sequence[DefenseMeasurement]) -> str:
-    """Rows ordered by defense, model and date. Nothing is filtered by its result."""
+def render_table(measurements: Sequence[DefenseMeasurement], language: Language = "en") -> str:
+    """Rows ordered by defense, model and date. Nothing is filtered by its result.
+
+    The order never depends on ``language``, so both READMEs list the same rows in turn.
+    """
     order = {name: index for index, name in enumerate(DEFENSE_IDS)}
     ordered = sorted(
         measurements,
         key=lambda item: (order[item.defense], _model(item), item.measured_at),
     )
-    body = "".join(row(item) for item in ordered) if ordered else EMPTY_ROW
-    return HEADER + body
+    body = "".join(row(item, language) for item in ordered) if ordered else EMPTY_ROWS[language]
+    return HEADERS[language] + body
 
 
 def replace_block(readme: str, table: str) -> str:
@@ -234,15 +259,19 @@ def check_readme(readme: str, table: str) -> None:
 
 __all__ = [
     "EMPTY_ROW",
+    "EMPTY_ROWS",
     "HEADER",
+    "HEADERS",
     "TABLE_END",
     "TABLE_START",
+    "Language",
     "PublicationError",
     "PublicationManifest",
     "PublishedEntry",
     "check_readme",
     "identity",
     "load_corpus",
+    "readme_language",
     "render_table",
     "replace_block",
     "row",

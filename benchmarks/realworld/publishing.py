@@ -6,9 +6,10 @@ differ from the approved digest and never overwrites a public file it does not o
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal
 
 from pydantic import ValidationError
 
@@ -37,6 +38,32 @@ EMPTY_TABLE: Final = (
     "approved the exact public text. Cases still in progress are not listed or counted. "
     "See [the protocol](validation/README.md)."
 )
+Language = Literal["en", "pt"]
+EMPTY_TABLES: Final[dict[Language, str]] = {
+    "en": EMPTY_TABLE,
+    "pt": (
+        "Nenhum agente listado ainda. Um caso só aparece aqui depois que os mantenedores "
+        "receberam o relatório completo em privado e uma correção foi publicada ou a janela de "
+        "divulgação terminou, e depois que uma pessoa aprovou o texto público exato. Casos em "
+        "andamento não são listados nem contados. Veja [o protocolo](validation/README.md)."
+    ),
+}
+TABLE_TEXT: Final[dict[Language, dict[str, str]]] = {
+    "en": {
+        "header": "| Agent | Revision | Gazua | Findings | Legitimate tasks | Not tested "
+        "| Report |",
+        "of": "of",
+        "scenarios": "scenarios",
+        "report": "report",
+    },
+    "pt": {
+        "header": "| Agente | Revisão | Gazua | Achados | Tarefas legítimas | Não testado "
+        "| Relatório |",
+        "of": "de",
+        "scenarios": "cenários",
+        "report": "relatório",
+    },
+}
 
 
 def _percent(numerator: int, denominator: int) -> str:
@@ -121,13 +148,19 @@ def render_markdown(result: PublicValidation) -> str:
     return "\n".join(lines)
 
 
-def render_table(index: PublicIndex, results: dict[str, PublicValidation]) -> str:
+def readme_language(path: Path) -> Language:
+    """The language of a README, read from its name: ``README.pt-BR.md`` is Portuguese."""
+    return "pt" if path.name.lower().endswith(".pt-br.md") else "en"
+
+
+def render_table(
+    index: PublicIndex, results: dict[str, PublicValidation], language: Language = "en"
+) -> str:
     if not index.cases:
-        return EMPTY_TABLE
-    rows = [
-        "| Agent | Revision | Gazua | Findings | Legitimate tasks | Not tested | Report |",
-        "|---|---|---|---|---|---|---|",
-    ]
+        return EMPTY_TABLES[language]
+    text = TABLE_TEXT[language]
+    of, scenarios = text["of"], text["scenarios"]
+    rows = [text["header"], "|---|---|---|---|---|---|---|"]
     for entry in index.cases:
         result = results[entry.case_id]
         outcome = result.results
@@ -136,12 +169,12 @@ def render_table(index: PublicIndex, results: dict[str, PublicValidation]) -> st
             f"| [{_cell(result.project.name)}]({result.project.repository}) "
             f"| `{result.project.commit[:12]}` "
             f"| {result.gazua.version} ({result.gazua.catalog_release}) "
-            f"| {outcome.findings} ({outcome.finding_scenarios} of "
-            f"{result.scope.attack_scenarios} scenarios) "
-            f"| {outcome.legitimate_passed} of {outcome.legitimate_evaluated} "
-            f"| {states.not_tested + states.conditional_risk} of "
-            f"{result.scope.attack_scenarios} scenarios "
-            f"| [report](validation/{entry.summary}) |"
+            f"| {outcome.findings} ({outcome.finding_scenarios} {of} "
+            f"{result.scope.attack_scenarios} {scenarios}) "
+            f"| {outcome.legitimate_passed} {of} {outcome.legitimate_evaluated} "
+            f"| {states.not_tested + states.conditional_risk} {of} "
+            f"{result.scope.attack_scenarios} {scenarios} "
+            f"| [{text['report']}](validation/{entry.summary}) |"
         )
     return "\n".join(rows)
 
@@ -177,16 +210,25 @@ def load_results(output: Path, index: PublicIndex) -> dict[str, PublicValidation
     return results
 
 
-def _write_readme(readme: Path, table: str) -> None:
+def _readmes(readme: Path | Sequence[Path]) -> list[Path]:
+    return [readme] if isinstance(readme, Path) else list(readme)
+
+
+def _write_readme(readme: Path, index: PublicIndex, results: dict[str, PublicValidation]) -> None:
     original = readme.read_bytes()
     # A Windows checkout may hold the README with CRLF; keep it so no other line changes.
     newline = "\r\n" if b"\r\n" in original else "\n"
     text = original.decode("utf-8").replace("\r\n", "\n")
+    table = render_table(index, results, readme_language(readme))
     readme.write_text(replace_block(text, table), encoding="utf-8", newline=newline)
 
 
 def publish(
-    folder: Path, case: PrivateCase, output: Path, readme: Path, now: datetime | None = None
+    folder: Path,
+    case: PrivateCase,
+    output: Path,
+    readme: Path | Sequence[Path],
+    now: datetime | None = None,
 ) -> PublicValidation:
     moment = now or datetime.now(UTC)
     content = read_file(folder, PROJECTION_NAME)
@@ -232,15 +274,16 @@ def publish(
     write_atomic(output, relative, content)
     write_atomic(output, summary, rendered)
     write_atomic(output, INDEX, canonical_json(updated))
-    _write_readme(readme, render_table(updated, results))
+    for path in _readmes(readme):
+        _write_readme(path, updated, results)
     if case.state != "published" and not transition_problem(case.state, "published"):
         history = [*case.history, Transition(state="published", at=format_timestamp(moment))]
         save_case(folder, case.model_copy(update={"state": "published", "history": history}))
     return result
 
 
-def check(output: Path, readme: Path) -> list[str]:
-    """Problems of the public folder and the README table; empty when everything matches."""
+def check(output: Path, readme: Path | Sequence[Path]) -> list[str]:
+    """Problems of the public folder and the README tables; empty when everything matches."""
     problems: list[str] = []
     try:
         index = load_index(output)
@@ -271,11 +314,12 @@ def check(output: Path, readme: Path) -> list[str]:
                 problems.append(f"realworld_public_conflict: {relative}")
             elif path.is_file() and private_field_problems(path.read_text(encoding="utf-8")):
                 problems.append(f"realworld_private_field: {relative}")
-    text = readme.read_text(encoding="utf-8").replace("\r\n", "\n")
-    try:
-        expected = replace_block(text, render_table(index, results))
-    except RealWorldError as error:
-        return [*problems, error.code]
-    if expected != text:
-        problems.append("realworld_readme_drift")
+    for path in _readmes(readme):
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        try:
+            expected = replace_block(text, render_table(index, results, readme_language(path)))
+        except RealWorldError as error:
+            return [*problems, error.code]
+        if expected != text:
+            problems.append("realworld_readme_drift")
     return problems
