@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/JoaoVictorVM/gazua/security/advisories/new
+    about: Report vulnerabilities in Gazua privately. Never post attack payloads or exploit details in a public issue.
+  - name: Documentation
+    url: https://github.com/JoaoVictorVM/gazua#documentation
+    about: Read the guides before opening an issue; many questions are answered there.
